@@ -1136,6 +1136,14 @@ Flux does not apply these resources before their roots list them.
 app, remove its ingress and workload entries without deleting its claim.
 No live or physical state changed during preparation.
 
+For the rollout preflight, the LAN `/readyz` request and TCP checks on both
+Talos endpoints timed out. The routine Kubernetes client could not resolve
+the proxy while Tailscale was stopped. These results do not show that the
+nodes are down. No deployment or machine commands that change state ran.
+
+Optional exercise: from the home LAN, compare Kubernetes `/readyz` with a
+Talos `get links` request. Each checks a different API and credential.
+
 Optional exercise after rollout: compare a task's finish time with the
 laptop's reconnect time. Then replace the pod and verify the saved result.
 

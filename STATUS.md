@@ -5,6 +5,20 @@ Update it at the end of every working session. Keep it factual and do not put
 credentials, private keys, tokens, rendered machine configurations or kubeconfigs
 here.
 
+## Agent app rollout deferred
+
+- The split bundles are committed as `ffe6aeb`. Both workloads and both
+  ingress entries remain disabled. No commit was pushed to `main`.
+- This workstation could not reach the LAN Kubernetes API on `6443` or
+  the workers' Talos APIs on `50000`. Tailscale was stopped. The worker
+  identity and disk checks did not run. No node, account, or policy changed.
+- Next: from a trusted LAN workstation with an approved Talos client, follow
+  the [rollout guide](docs/runbooks/agent-apps.md). Verify the worker identities
+  and headroom, then create the directories before activating Flux. The
+  routine Tailscale proxy alone cannot perform the Talos step.
+- Leave ingress disabled until the tailnet policy passes allow and deny
+  tests. Power and boot media were not inspected. Backup to flab stays deferred.
+
 ## First application preparation
 
 - OpenHands Agent Canvas is staged for `rudtal-worker-1` and T3 Code for
