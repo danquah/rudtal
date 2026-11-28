@@ -1,0 +1,79 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: t3code
+  namespace: t3code
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: t3code
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: t3code
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: t3code
+          image: docker.io/wodby/t3code:0.1.13-r0@sha256:ff0006b516df16c1f314cb6cf72fb5d933bfcc4af95c79e3d0c5443378ac3aa5
+          # Start T3 directly, without the image's automatic Claude Code download.
+          command: [/usr/bin/tini, -g, --, t3, serve]
+          env:
+            - name: T3CODE_HOST
+              value: "0.0.0.0"
+            - name: T3CODE_PORT
+              value: "3773"
+            - name: T3CODE_TELEMETRY_ENABLED
+              value: "false"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+          ports:
+            - name: http
+              containerPort: 3773
+          startupProbe:
+            tcpSocket:
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+          readinessProbe:
+            tcpSocket:
+              port: http
+          resources:
+            requests:
+              cpu: 500m
+              memory: 1Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+          volumeMounts:
+            - name: data
+              mountPath: /data
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: t3code-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: t3code
+  namespace: t3code
+spec:
+  selector:
+    app.kubernetes.io/name: t3code
+  ports:
+    - name: http
+      port: 3773
+      targetPort: http

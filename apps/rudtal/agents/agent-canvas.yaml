@@ -1,0 +1,47 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: agent-canvas-chart
+  namespace: agent-canvas
+spec:
+  interval: 1h
+  url: https://github.com/OpenHands/OpenHands.git
+  ref:
+    tag: v1.46.0
+    commit: fd196a23d39d6e03352a2773b0350a3aeaa69145
+---
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: agent-canvas
+  namespace: agent-canvas
+spec:
+  interval: 10m
+  timeout: 10m
+  chart:
+    spec:
+      chart: ./helm/agent-canvas
+      reconcileStrategy: Revision
+      sourceRef:
+        kind: GitRepository
+        name: agent-canvas-chart
+  values:
+    fullnameOverride: agent-canvas
+    persistence:
+      existingClaim: agent-canvas-data
+    serviceAccount:
+      automountServiceAccountToken: false
+    rbac:
+      enabled: false
+      clusterAdmin: false
+    securityContext:
+      allowPrivilegeEscalation: false
+      capabilities:
+        drop: [ALL]
+    podSecurityContext:
+      seccompProfile:
+        type: RuntimeDefault
+    config:
+      extraEnv:
+        - name: AGENT_CANVAS_ALLOW_LAN_SESSION_KEY
+          value: "false"

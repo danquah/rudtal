@@ -1,4 +1,4 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-# S06 disposable check completed; add only reviewed application resources here.
+# Enable the staged agents bundle only after the rollout prerequisites pass.
 resources: []

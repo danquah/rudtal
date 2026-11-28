@@ -5,6 +5,20 @@ Update it at the end of every working session. Keep it factual and do not put
 credentials, private keys, tokens, rendered machine configurations or kubeconfigs
 here.
 
+## First application preparation
+
+- OpenHands Agent Canvas is staged for `rudtal-worker-1` and T3 Code for
+  `rudtal-worker-2`, each with a retained directory-backed local claim.
+- The workload and private HTTPS bundles are outside the active Flux root.
+  No machine patch, rollout, credential, or tailnet policy change occurred.
+  Physical power and boot media were not checked.
+- Next: follow the [agent app rollout](docs/runbooks/agent-apps.md) from a
+  trusted LAN workstation. Check worker identity and disk headroom before
+  applying either patch. Test the tailnet policy before enabling ingress.
+- Deferred: back up both app volumes to flab with encryption and test a
+  restore. No backup is configured. Do not run S09 with the only copies on
+  Rudtal.
+
 ## S10A closeout
 
 - Portable tooling includes the Flux and SOPS version fixes and the Cilium

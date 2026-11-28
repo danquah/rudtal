@@ -1124,6 +1124,20 @@ routine access. Use the existing recovery runbook for lost admin access.
 Optional exercise: compare `./scripts/rudtal doctor --offline` with the
 routine `status` command. Identify which needs the Kubernetes API.
 
+## First application preparation
+
+Each app gets a Talos directory and a retained local claim on its worker.
+Pod replacement can preserve files, but worker loss can still lose data.
+Backup to flab is deferred. Flux does not load the staged workload or ingress
+bundle until it is listed in the active app root.
+
+`kubectl kustomize` renders each bundle without applying it. To remove access
+after rollout, revert the ingress commit without deleting the claims.
+No live or physical state changed during preparation.
+
+Optional exercise after rollout: compare a task's finish time with the
+laptop's reconnect time. Then replace the pod and verify the saved result.
+
 ## Entry template
 
 ```markdown

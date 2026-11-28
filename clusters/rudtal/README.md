@@ -70,6 +70,10 @@ applications from racing infrastructure. New Helm releases must use a pinned
 chart version, pinned values and a documented dependency; use OCI digests for
 images where practical and avoid `latest` tags.
 
+For OpenHands Agent Canvas and T3 Code, see the
+[agent app rollout](../../docs/runbooks/agent-apps.md). The workload and
+tailnet bundles stay out of the active root until their checks pass.
+
 ## Flux version and local CLI
 
 The pinned release is Flux `v2.9.5`, published 2026-08-31. The official Darwin

@@ -3,3 +3,8 @@ apiVersion: v1alpha1
 kind: HostnameConfig
 hostname: rudtal-worker-2
 auto: off
+---
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: t3code
+volumeType: directory

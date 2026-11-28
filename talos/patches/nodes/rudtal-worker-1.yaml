@@ -3,3 +3,8 @@ apiVersion: v1alpha1
 kind: HostnameConfig
 hostname: rudtal-worker-1
 auto: off
+---
+apiVersion: v1alpha1
+kind: UserVolumeConfig
+name: agent-canvas
+volumeType: directory
