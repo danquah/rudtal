@@ -5,9 +5,18 @@ ROOT_DIR=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd)
 # shellcheck disable=SC1091
 . "$ROOT_DIR/versions.env"
 
-TALOSCTL="$ROOT_DIR/downloads/talosctl-v1.12.12-darwin-arm64"
-SOPS_AGE_KEY_FILE=${SOPS_AGE_KEY_FILE:-"$HOME/.config/sops/age/rudtal.txt"}
-export SOPS_AGE_KEY_FILE
+TOOLS_BIN=${RUDTAL_TOOLS_BIN:-"$ROOT_DIR/.tools/bin"}
+TALOSCTL="$TOOLS_BIN/talosctl"
+SOPS="$TOOLS_BIN/sops"
+GENERATED_DIR=${RUDTAL_GENERATED_DIR:-"$ROOT_DIR/generated"}
+case "$GENERATED_DIR" in
+  "$ROOT_DIR"/*) ;;
+  *) printf '%s\n' "generated directory must be beneath the repository" >&2; exit 1 ;;
+esac
+if [ -z "${SOPS_AGE_KEY_CMD:-}" ]; then
+  SOPS_AGE_KEY_FILE=${SOPS_AGE_KEY_FILE:-"$HOME/.config/sops/age/rudtal.txt"}
+  export SOPS_AGE_KEY_FILE
+fi
 EXTRA_CONFIG_PATCH=${EXTRA_CONFIG_PATCH:-}
 if [ -n "$EXTRA_CONFIG_PATCH" ]; then
   case "$EXTRA_CONFIG_PATCH" in
@@ -50,10 +59,16 @@ esac
   printf '%s\n' "missing pinned talosctl: $TALOSCTL" >&2
   exit 1
 }
-[ -r "$SOPS_AGE_KEY_FILE" ] || {
-  printf '%s\n' "missing SOPS age identity: $SOPS_AGE_KEY_FILE" >&2
+[ -x "$SOPS" ] || {
+  printf '%s\n' "missing pinned sops: $SOPS" >&2
   exit 1
 }
+if [ -z "${SOPS_AGE_KEY_CMD:-}" ]; then
+  [ -r "$SOPS_AGE_KEY_FILE" ] || {
+    printf '%s\n' "missing SOPS age identity: $SOPS_AGE_KEY_FILE" >&2
+    exit 1
+  }
+fi
 
 for path in \
   "$ROOT_DIR/talos/secrets.sops.yaml" \
@@ -73,14 +88,15 @@ if [ -n "$EXTRA_CONFIG_PATCH" ]; then
   }
 fi
 
-mkdir -p "$ROOT_DIR/generated"
-work_dir=$(mktemp -d "$ROOT_DIR/generated/render.XXXXXX")
-output_dir="$ROOT_DIR/generated/$node"
+mkdir -p "$GENERATED_DIR"
+chmod 700 "$GENERATED_DIR"
+work_dir=$(mktemp -d "$GENERATED_DIR/render.XXXXXX")
+output_dir="$GENERATED_DIR/$node"
 trap 'rm -rf "$work_dir"' EXIT HUP INT TERM
 
-sops --decrypt "$ROOT_DIR/talos/secrets.sops.yaml" > "$work_dir/secrets.yaml"
+"$SOPS" --decrypt "$ROOT_DIR/talos/secrets.sops.yaml" > "$work_dir/secrets.yaml"
 rm -rf "$output_dir"
-mkdir -p "$output_dir"
+mkdir -m 700 "$output_dir"
 
 if [ "$role" = controlplane ]; then
   output_target=$output_dir

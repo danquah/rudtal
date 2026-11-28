@@ -1,8 +1,9 @@
 # 1Password-backed SOPS recovery
 
-This runbook will be completed and executed in S10B after the portable tooling
-from S10A is reviewed. See `docs/plans/portable-administration.md` for the wider
-routine-access and clean-machine design.
+This boundary is implemented by `scripts/age-key-from-1password.sh` and
+`./scripts/rudtal recover-admin --confirm-recover-admin`. It is exercised only
+in the supervised S10B drill after S10A review; the full operator procedure is
+[portable administration](docs/runbooks/portable-administration.md).
 
 ## Design
 
@@ -55,7 +56,7 @@ retrieved after recovering the encrypted Talos identity.
 
 ## Preferred command integration
 
-S10A will add a helper with this behavior:
+The helper is deliberately small:
 
 ```sh
 #!/bin/sh
@@ -64,17 +65,19 @@ set -eu
 exec op read "$RUDTAL_AGE_OP_REF"
 ```
 
-The second machine supplies the reference locally, for example:
+The second machine supplies the reference locally, without displaying the
+identity:
 
 ```sh
 export RUDTAL_AGE_OP_REF='op://<vault>/<item>/age-identity'
-export SOPS_AGE_KEY_CMD="$PWD/scripts/age-key-from-1password.sh"
-unset SOPS_AGE_KEY_FILE SOPS_AGE_KEY
+./scripts/rudtal recover-admin --confirm-recover-admin
 ```
 
-The first variable contains a location, not the age identity. The helper's stdout
-is consumed by SOPS. Project scripts must not echo it, capture it in shell tracing,
-or place it in a tracked file.
+The wrapper sets `SOPS_AGE_KEY_CMD` to the helper, rejects competing
+`SOPS_AGE_KEY_FILE` and `SOPS_AGE_KEY` sources, derives only the public recipient
+for comparison, decrypt-tests to `/dev/null`, and writes only protected ignored
+recovery state. The reference is a location, not an identity; scripts must not
+echo it, capture helper output in tracing, or put it in tracked files.
 
 ## Second-machine acceptance test
 

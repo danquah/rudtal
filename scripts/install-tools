@@ -1,0 +1,172 @@
+#!/usr/bin/env bash
+# Bash 3.2+ is required for arrays; macOS ships Bash 3.2.
+set -euo pipefail
+IFS=$'\n\t'
+umask 077
+
+ROOT_DIR=$(CDPATH='' cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+MANIFEST=${RUDTAL_MANIFEST:-"$ROOT_DIR/tools/manifest.tsv"}
+TOOLS_DIR="$ROOT_DIR/.tools"
+BIN_DIR="$TOOLS_DIR/bin"
+CACHE_DIR="$TOOLS_DIR/cache"
+REPLACE=0
+
+cleanup_interrupted_install() {
+  [ -z "${tmp:-}" ] || rm -f -- "$tmp"
+  [ -z "${stage:-}" ] || rm -rf -- "$stage"
+}
+trap cleanup_interrupted_install EXIT
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+fail() { printf 'install-tools: %s\n' "$*" >&2; exit 1; }
+usage() {
+  cat >&2 <<'EOF'
+usage: scripts/install-tools [--replace] [tool ...]
+
+Install or verify pinned tools below .tools/bin. Existing binaries must report the
+manifest version. --replace is the explicit reviewed replacement mechanism.
+EOF
+  exit 64
+}
+require_safe_dir() {
+  local dir=$1 parent
+  case "$dir" in "$ROOT_DIR"|"$ROOT_DIR"/*) ;; *) fail "unsafe path outside worktree: $dir" ;; esac
+  [ ! -L "$dir" ] || fail "refusing symlink directory: $dir"
+  if [ -e "$dir" ]; then [ -d "$dir" ] || fail "not a directory: $dir"; else
+    parent=$(dirname -- "$dir")
+    [ "$parent" = "$dir" ] || require_safe_dir "$parent"
+    mkdir -- "$dir"
+  fi
+  chmod 700 -- "$dir"
+}
+sha256() {
+  if command -v shasum >/dev/null 2>&1; then shasum -a 256 "$1" | awk '{print $1}'
+  elif command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'
+  else fail 'need shasum or sha256sum for checksum verification'; fi
+}
+platform() {
+  local os arch
+  os=${RUDTAL_TEST_OS:-$(uname -s)}
+  arch=${RUDTAL_TEST_ARCH:-$(uname -m)}
+  case "$os" in Darwin|darwin) OS=darwin ;; Linux|linux) OS=linux ;; *) fail "unsupported operating system: $os" ;; esac
+  case "$arch" in x86_64|amd64) ARCH=amd64 ;; arm64|aarch64) ARCH=arm64 ;; *) fail "unsupported architecture: $arch" ;; esac
+}
+lookup() {
+  local wanted=$1 tool version os arch url checksum archive members
+  LOOKUP=''
+  while IFS=$'\t' read -r tool version os arch url checksum archive members; do
+    case "$tool" in ''|'#'*) continue ;; esac
+    [ "$tool" = "$wanted" ] && [ "$os" = "$OS" ] && [ "$arch" = "$ARCH" ] || continue
+    [ -z "$LOOKUP" ] || fail "duplicate manifest entry for $wanted/$OS/$ARCH"
+    LOOKUP="$tool"$'\t'"$version"$'\t'"$url"$'\t'"$checksum"$'\t'"$archive"$'\t'"$members"
+  done < "$MANIFEST"
+  [ -n "$LOOKUP" ] || fail "manifest has no entry for $wanted/$OS/$ARCH"
+}
+version_output() {
+  local binary=$1 tool=$2
+  case "$tool" in
+    talosctl) "$binary" version --client 2>&1 ;;
+    kubectl) "$binary" version --client 2>&1 ;;
+    helm) "$binary" version --short 2>&1 ;;
+    flux) "$binary" version --client 2>&1 ;;
+    cosign) "$binary" version 2>&1 ;;
+    sops|age|age-keygen) "$binary" --version 2>&1 ;;
+    *) return 1 ;;
+  esac
+}
+verify_installed() {
+  local binary=$1 tool=$2 version=$3 output
+  [ -f "$binary" ] && [ ! -L "$binary" ] && [ -x "$binary" ] || return 1
+  # SOPS release tags have a v prefix, but its CLI reports "sops 3.x.y".
+  [ "$tool" != sops ] || version=${version#v}
+  output=$(version_output "$binary" "$tool") || return 1
+  case "$output" in *"$version"*) return 0 ;; *) return 1 ;; esac
+}
+validate_member() {
+  local member=$1
+  case "$member" in ''|/*|*'..'*|*'//'*) fail "unsafe archive member in manifest: $member" ;; esac
+}
+archive_has_member() {
+  local archive=$1 wanted=$2 listed
+  while IFS= read -r listed; do [ "$listed" = "$wanted" ] && return 0; done < <(tar -tzf "$archive")
+  return 1
+}
+download() {
+  local url=$1 target=$2
+  case "$url" in https://*) ;; file://*) [ "${RUDTAL_ALLOW_INSECURE_TEST_DOWNLOADS:-}" = 1 ] || fail 'only HTTPS URLs are allowed' ;; *) fail 'only HTTPS URLs are allowed' ;; esac
+  command -v curl >/dev/null 2>&1 || fail 'curl is required to download a tool'
+  curl --fail --location --proto '=https,file' --tlsv1.2 --silent --show-error --output "$target" "$url"
+}
+install_one() {
+  local requested=$1 tool version url checksum archive members cache_file tmp stage member source dest name actual
+  local -a member_list=()
+  lookup "$requested"
+  IFS=$'\t' read -r tool version url checksum archive members <<<"$LOOKUP"
+  IFS=, read -r -a member_list <<<"$members"
+  [ "${#checksum}" -eq 64 ] || fail "invalid SHA-256 in manifest for $tool"
+  for member in "${member_list[@]}"; do
+    validate_member "$member"
+    name=$(basename -- "$member")
+    dest="$BIN_DIR/$name"
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+      if verify_installed "$dest" "$name" "$version"; then
+        printf 'verified %s %s\n' "$name" "$version"
+        continue
+      fi
+      [ "$REPLACE" -eq 1 ] || fail "installed $name does not match $version; rerun with --replace after review"
+      [ ! -L "$dest" ] || fail "refusing to replace symlink: $dest"
+    fi
+  done
+  cache_file="$CACHE_DIR/$tool-$version-$OS-$ARCH"
+  if [ -f "$cache_file" ] && [ ! -L "$cache_file" ] && [ "$(sha256 "$cache_file")" = "$checksum" ]; then
+    :
+  else
+    [ ! -L "$cache_file" ] || fail "refusing cache symlink: $cache_file"
+    tmp=$(mktemp "$CACHE_DIR/.download.XXXXXX")
+    stage=$(mktemp -d "$CACHE_DIR/.stage.XXXXXX")
+    cleanup_install() { rm -f -- "$tmp"; rm -rf -- "$stage"; }
+    trap cleanup_install RETURN
+    download "$url" "$tmp"
+    actual=$(sha256 "$tmp")
+    [ "$actual" = "$checksum" ] || fail "checksum mismatch for $tool; nothing installed"
+    mv -f -- "$tmp" "$cache_file"
+    trap - RETURN
+    rm -rf -- "$stage"
+  fi
+  stage=$(mktemp -d "$CACHE_DIR/.stage.XXXXXX")
+  cleanup_stage() { rm -rf -- "$stage"; }
+  trap cleanup_stage RETURN
+  case "$archive" in
+    raw) for member in "${member_list[@]}"; do cp -- "$cache_file" "$stage/$member"; done ;;
+    tar.gz)
+      for member in "${member_list[@]}"; do
+        archive_has_member "$cache_file" "$member" || fail "expected archive member absent: $member"
+        tar -xzf "$cache_file" -C "$stage" -- "$member"
+      done ;;
+    *) fail "unsupported archive type: $archive" ;;
+  esac
+  for member in "${member_list[@]}"; do
+    name=$(basename -- "$member")
+    source="$stage/$member"
+    dest="$BIN_DIR/$name"
+    [ -f "$source" ] && [ ! -L "$source" ] || fail "unsafe extracted member: $member"
+    chmod 755 -- "$source"
+    if ! verify_installed "$source" "$name" "$version"; then fail "downloaded $name does not report $version"; fi
+    [ ! -L "$dest" ] || fail "refusing symlink destination: $dest"
+    mv -f -- "$source" "$dest"
+    chmod 755 -- "$dest"
+    printf 'installed %s %s\n' "$name" "$version"
+  done
+  trap - RETURN
+  rm -rf -- "$stage"
+}
+
+[ -r "$MANIFEST" ] || fail "missing manifest: $MANIFEST"
+while [ "$#" -gt 0 ]; do case "$1" in --replace) REPLACE=1; shift ;; -h|--help) usage ;; --*) usage ;; *) break ;; esac; done
+platform
+require_safe_dir "$TOOLS_DIR"
+require_safe_dir "$BIN_DIR"
+require_safe_dir "$CACHE_DIR"
+if [ "$#" -eq 0 ]; then set -- talosctl kubectl flux helm sops age cosign; fi
+for tool in "$@"; do case "$tool" in talosctl|kubectl|flux|helm|sops|age|cosign) install_one "$tool" ;; *) fail "unknown tool: $tool" ;; esac; done

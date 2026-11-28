@@ -1,0 +1,30 @@
+# tool	version	os	arch	url	sha256	archive	executable_members
+# Source verification date: 2026-09-08. Each URL and digest came from the named upstream release/checksum source in docs/runbooks/portable-administration.md.
+talosctl	v1.12.12	darwin	amd64	https://github.com/siderolabs/talos/releases/download/v1.12.12/talosctl-darwin-amd64	9718f59d64e828a092ac40fe012ea99707051107ad5e64b26c47d2751d4bc09e	raw	talosctl
+talosctl	v1.12.12	darwin	arm64	https://github.com/siderolabs/talos/releases/download/v1.12.12/talosctl-darwin-arm64	75995e42ec34abe742d7c2209f9eb2e0baf44f876e0cf25e0477d47758f87bfa	raw	talosctl
+talosctl	v1.12.12	linux	amd64	https://github.com/siderolabs/talos/releases/download/v1.12.12/talosctl-linux-amd64	3a3ad9fe02df94f8bcfe85a9d982991fbf510a2167fb0e5d1b2c149d6541090e	raw	talosctl
+talosctl	v1.12.12	linux	arm64	https://github.com/siderolabs/talos/releases/download/v1.12.12/talosctl-linux-arm64	7fdea8dc30b134d934a13926f9653bb34531e040ec667da46fafd4a1dee46b7a	raw	talosctl
+kubectl	v1.35.8	darwin	amd64	https://dl.k8s.io/release/v1.35.8/bin/darwin/amd64/kubectl	35c964c16432ea65eda6600d6ff4fea040d5eafcb6ad410297ba67d49b618148	raw	kubectl
+kubectl	v1.35.8	darwin	arm64	https://dl.k8s.io/release/v1.35.8/bin/darwin/arm64/kubectl	b8be50ae0c6665b646fb009f904a52cad30806deee19ab3b4fe5af2d68bd82eb	raw	kubectl
+kubectl	v1.35.8	linux	amd64	https://dl.k8s.io/release/v1.35.8/bin/linux/amd64/kubectl	874d5e72dbb819f43cff16bcd1e4f8bac5b7f2361fe1e55049b0a6c676fb0cbf	raw	kubectl
+kubectl	v1.35.8	linux	arm64	https://dl.k8s.io/release/v1.35.8/bin/linux/arm64/kubectl	cc749967b62f4422260bc9c0aa7a7c55f45175ae38cb8d95767b5d2b7e04c1fd	raw	kubectl
+flux	v2.9.5	darwin	amd64	https://github.com/fluxcd/flux2/releases/download/v2.9.5/flux_2.9.5_darwin_amd64.tar.gz	5748583cf5da035ca2d751190d2c15f5f656d305c166ec28a312a2f3b6799e31	tar.gz	flux
+flux	v2.9.5	darwin	arm64	https://github.com/fluxcd/flux2/releases/download/v2.9.5/flux_2.9.5_darwin_arm64.tar.gz	2869ef7151a6f1b27e6b5d2a6804f3ef23c7bdaa06a74e00d3fe5bfc646547fd	tar.gz	flux
+flux	v2.9.5	linux	amd64	https://github.com/fluxcd/flux2/releases/download/v2.9.5/flux_2.9.5_linux_amd64.tar.gz	b853df82adfd7736f580692f9f734473d571606307139f8fd20c2a80dd1ff473	tar.gz	flux
+flux	v2.9.5	linux	arm64	https://github.com/fluxcd/flux2/releases/download/v2.9.5/flux_2.9.5_linux_arm64.tar.gz	f3e159af616ec0b9bd0a405c2185cf09d06b74652c1de3c7f377e8166826651a	tar.gz	flux
+helm	v3.19.0	darwin	amd64	https://get.helm.sh/helm-v3.19.0-darwin-amd64.tar.gz	09a108c0abda42e45af172be65c49125354bf7cd178dbe10435e94540e49c7b9	tar.gz	darwin-amd64/helm
+helm	v3.19.0	darwin	arm64	https://get.helm.sh/helm-v3.19.0-darwin-arm64.tar.gz	31513e1193da4eb4ae042eb5f98ef9aca7890cfa136f4707c8d4f70e2115bef6	tar.gz	darwin-arm64/helm
+helm	v3.19.0	linux	amd64	https://get.helm.sh/helm-v3.19.0-linux-amd64.tar.gz	a7f81ce08007091b86d8bd696eb4d86b8d0f2e1b9f6c714be62f82f96a594496	tar.gz	linux-amd64/helm
+helm	v3.19.0	linux	arm64	https://get.helm.sh/helm-v3.19.0-linux-arm64.tar.gz	440cf7add0aee27ebc93fada965523c1dc2e0ab340d4348da2215737fc0d76ad	tar.gz	linux-arm64/helm
+sops	v3.13.3	darwin	amd64	https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.darwin.amd64	42162d5cef10b74fcf80a045a70e658d7ce6e63d6ea1be6f347e44015714468d	raw	sops
+sops	v3.13.3	darwin	arm64	https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.darwin.arm64	b97c0d434aab577dc40310e8d22ff9e45eef4c80638ab978daae9b4681c59286	raw	sops
+sops	v3.13.3	linux	amd64	https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.amd64	e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b	raw	sops
+sops	v3.13.3	linux	arm64	https://github.com/getsops/sops/releases/download/v3.13.3/sops-v3.13.3.linux.arm64	53b0abacd38ef1b12a66d6c100956691b9cefce018d91f81e73ddf7438b94d77	raw	sops
+age	v1.3.2	darwin	amd64	https://github.com/FiloSottile/age/releases/download/v1.3.2/age-v1.3.2-darwin-amd64.tar.gz	1d1e4bc66e1427edad7739ae7616157de0e79db8b6d2a1497d7d9925fb06a539	tar.gz	age/age,age/age-keygen
+age	v1.3.2	darwin	arm64	https://github.com/FiloSottile/age/releases/download/v1.3.2/age-v1.3.2-darwin-arm64.tar.gz	e2020b073c44f692685a24d6abc378817eb81ffaaf49fd0531ef8565f767f2f5	tar.gz	age/age,age/age-keygen
+age	v1.3.2	linux	amd64	https://github.com/FiloSottile/age/releases/download/v1.3.2/age-v1.3.2-linux-amd64.tar.gz	cbe24006683f8eb669266162894b9a522a1af52f2665fbc63a4bb032ed26ac10	tar.gz	age/age,age/age-keygen
+age	v1.3.2	linux	arm64	https://github.com/FiloSottile/age/releases/download/v1.3.2/age-v1.3.2-linux-arm64.tar.gz	6b8dc4333c53a5a57c9e5834e3a48f92605d7154014cd07269ff3327db5d37f4	tar.gz	age/age,age/age-keygen
+cosign	v3.1.3	darwin	amd64	https://github.com/sigstore/cosign/releases/download/v3.1.3/cosign-darwin-amd64	2347488e5d5b25336644024dfeca5601b190e91197a71a917bda44744aff106c	raw	cosign
+cosign	v3.1.3	darwin	arm64	https://github.com/sigstore/cosign/releases/download/v3.1.3/cosign-darwin-arm64	5cf948c2f4dfe59687bdd0b8523709067383e03982cc543475c8a7dc70e92a76	raw	cosign
+cosign	v3.1.3	linux	amd64	https://github.com/sigstore/cosign/releases/download/v3.1.3/cosign-linux-amd64	4629c757b7618056f8ddd7e2625ae9fdd94c0372a65049520bc7d9df9efc7f71	raw	cosign
+cosign	v3.1.3	linux	arm64	https://github.com/sigstore/cosign/releases/download/v3.1.3/cosign-linux-arm64	c5d324e091826b0d7a78eb16fef316450b4eb9aaec045611c08ba06f5e73220a	raw	cosign

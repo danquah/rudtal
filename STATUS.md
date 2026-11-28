@@ -5,6 +5,15 @@ Update it at the end of every working session. Keep it factual and do not put
 credentials, private keys, tokens, rendered machine configurations or kubeconfigs
 here.
 
+## S10A closeout
+
+- Portable tooling includes the Flux and SOPS version fixes and the Cilium
+  status query fix found during the S10B smoke test.
+- No Flux declarations or live settings changed. The Danish exit-node
+  configuration is unchanged. Physical state and boot media were not checked.
+- Next operational session: S10B, the separate supervised recovery drill.
+  Agent application preparation is outside this change.
+
 ## Current checkpoint
 
 The fresh S07B cluster generation is installed on the approved internal NVMe
@@ -26,10 +35,10 @@ virtual media unmounted. S05 changed no configuration, storage, boot media, or
 Tailscale state at that time.
 
 - Date recorded: 2026-09-08
-- Current session: `S08C` canary deployed successfully from
-  `main@sha1:f6d2d1e9`. The human-applied tailnet policy and its tests were
-  accepted. The existing in-process endpoint remains enabled during the
-  observation period.
+- Current session: S10A repository-only portable-administration implementation
+  and Talos client-authorization documentation. No live cluster, Talos, Flux,
+  Tailscale, router, JetKVM, credential, or boot-media state changed. The S08C
+  canary remains deployed and observing.
 - The ProxyGroup pins `tailscale/k8s-proxy:v1.102.3` to Docker Hub index
   `sha256:82de09cb7b97b7e59201c21af2d4a189d688e448948b092c2e020b3ccd9d4546`,
   and cross-node anti-affinity placed its two Running replicas on
@@ -372,12 +381,29 @@ authorize a destructive action.
 
 
 
-S08C is deployed and healthy. Observe both Tailscale endpoints for at least one
-day, then decide whether to retain the in-process endpoint or disable it through
-the Flux-managed Helm values. S10A portable administration work can proceed
-without waiting for that choice; use the existing routine endpoint until the
-decision is recorded. Do not alter Talos/Cilium/nodes/router/JetKVM, expose a
-public port, or edit generated Tailscale Secrets.
+S08C is deployed and healthy. Preserve both endpoints until the recorded
+observation/retention decision. The operator-selected order is S10A portable
+administration implementation, S10B supervised clean-machine/1Password recovery
+drill, S09 destructive rebuild using this tested workflow, then S11 curation.
+Do not alter Talos/Cilium/nodes/router/JetKVM, expose a public port, or edit
+generated Tailscale Secrets.
+
+## S10A record
+
+- Scope: local repository implementation and credentialless fixtures only. No
+  live cluster, Tailscale, 1Password, node, account, credential, or ignored
+  credential path was read or modified.
+- `tools/manifest.tsv` pins Talos `v1.12.12`, Kubernetes `v1.35.8`, Flux
+  `v2.9.5`, Helm `v3.19.0`, SOPS `v3.13.3`, age `v1.3.2`, and Cosign `v3.1.3`
+  for Darwin/Linux amd64/arm64 from official release checksums.
+- `scripts/install-tools` and `scripts/rudtal` install only below `.tools/`,
+  use explicit ignored credentials under `state/`, and separate routine
+  Tailscale/RBAC access, scoped Talos clients, and 1Password/SOPS break-glass.
+- Credentialless fixtures proved platform mapping, checksum rejection, archive
+  extraction, version replacement refusal, interrupted-download cleanup, modes,
+  external working directories, routine RBAC construction, fake recovery
+  non-disclosure, and contained cleanup. S10B must exercise real accounts and
+  the observed proxy only under supervision.
 
 ## Known decisions
 
@@ -390,24 +416,55 @@ public port, or edit generated Tailscale Secrets.
   age private identity outside Git and backed up in a password manager.
 - GitOps is introduced while Flannel is healthy; Cilium is tested in a disposable
   rebuild before Tailscale is added.
-- Final recovery sessions: S10A will build portable, pinned administration tools;
-  S10B will prove routine access and 1Password-backed break-glass recovery from
-  a second trusted machine.
+- Final recovery sessions: S10A portable pinned tooling is complete; S10B will
+  prove routine access and 1Password-backed break-glass recovery from a second
+  trusted machine before the S09 destructive rebuild proof.
 - Repository curation is deferred to S11, after the rebuild and recovery material
   has stabilized; live Talos and Flux paths remain unchanged until then.
 - A schedulable three-control-plane/three-member-etcd experiment is deferred
   until after the main plan; `docs/plans/ha-control-plane-experiment.md` records
   the resource measurements, quorum exercise and rollback questions.
 
+## Post-S10 homelab readiness assessment
+
+S10 closes portable tooling and credential-recovery gaps; it does not add a
+general workload platform. After S09/S10, the cluster is a strong rebuildable
+and remotely observable Kubernetes learning base, but these capabilities remain
+deliberately absent:
+
+- persistent storage, application-data backup and a restore drill;
+- a LAN service-address pool, ingress or Gateway API, DNS and certificate
+  automation for ordinary applications;
+- Metrics API, monitoring, centralized logs and actionable alerting;
+- a dedicated Flux/application secret identity and a tested application-secret
+  authoring and rotation path;
+- application namespace defaults for resource requests/limits, Pod Security,
+  network policy, quotas and disruption behavior;
+- remote Talos machine-API reachability independent of Kubernetes; S10 provides
+  scoped Talos credentials, not a network path to port 50000;
+- control-plane availability: the sole API server and etcd member remain a
+  deliberate single point of failure despite the two-replica Tailscale proxy;
+- a recurring Talos/Kubernetes/add-on upgrade procedure and restore evidence for
+  stateful workloads; and
+- the S11 durable documentation/clean-clone handoff.
+
+The next platform increment should be observability first, then service exposure,
+then storage plus backup before any workload whose data matters.
+
 ## Open items
 
-- Confirm LAN CIDR, gateway, DHCP pool, DNS and NTP.
-- Complete portable administration tooling in S10A and the 1Password
-  cross-machine recovery drill in S10B.
+- Complete the S08C one-day observation and endpoint-retention decision.
+- Confirm LAN CIDR, gateway, DHCP pool, DNS, NTP and absence of public forwards;
+  reconcile the stale access/recovery checklist in `INVENTORY.md`.
+- Run the supervised clean-machine and 1Password recovery drill in S10B.
+- Complete the destructive rebuild proof in S09 using the tested S10 workflow.
 - Complete the final repository curation and clean-clone handoff in S11.
-- Decide whether to run the optional S08C Tailscale API ProxyGroup canary after
-  its supervised tailnet-policy gate.
-- Revisit the optional three-control-plane experiment after the main plan.
+- Choose and implement the first post-plan platform increment: Metrics API and
+  basic health/resource visibility.
+- Design service exposure and DNS/TLS before hosting ordinary applications.
+- Design storage, off-node backup and restore before retaining application data.
+- Revisit the optional three-control-plane experiment only if API availability
+  is worth the measured resource and operational cost.
 
 ## Session log
 
@@ -425,7 +482,7 @@ public port, or edit generated Tailscale Secrets.
 | `S08` | Complete | Tailscale Operator auth proxy deployed through Flux, HTTPS tailnet access and narrow Kubernetes RBAC proven, failed ProxyGroup and orphaned generated state pruned |
 | `S08C` | Observing | Two-replica API ProxyGroup is Ready across both workers; RBAC and proxy/Operator lifecycle tests passed while the in-process endpoint remains enabled |
 | `S09` | Not started | Full teardown and reproducible rebuild |
-| `S10A` | Not started | Portable pinned tools and separated routine/break-glass administration paths |
+| `S10A` | Complete | Pinned local tools, explicit routine/scoped/break-glass wrappers, docs, fixtures, and CI added without live access |
 | `S10B` | Not started | Tailscale/RBAC and 1Password recovery drill from a clean trusted machine |
 | `S11` | Not started | Curate durable documentation, archive project history and validate a clean clone |
 

@@ -1,0 +1,183 @@
+#!/usr/bin/env bash
+# Bash 3.2+ is required. This wrapper never selects a default home-directory config.
+set -euo pipefail
+IFS=$'\n\t'
+umask 077
+ROOT_DIR=$(CDPATH='' cd -P -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd -P)
+TOOLS_BIN=${RUDTAL_TOOLS_BIN:-"$ROOT_DIR/.tools/bin"}
+STATE_DIR="$ROOT_DIR/state"
+ROUTINE_DIR="$STATE_DIR/routine"
+RECOVERY_DIR="$STATE_DIR/recovery"
+SCOPED_DIR="$STATE_DIR/scoped"
+ROUTINE_KUBECONFIG="$ROUTINE_DIR/kubeconfig"
+RECOVERY_KUBECONFIG="$RECOVERY_DIR/kubeconfig"
+RECOVERY_RENDERED_DIR="$RECOVERY_DIR/rendered/rudtal-cp-1"
+RECOVERY_TALOSCONFIG="$RECOVERY_RENDERED_DIR/talosconfig"
+AGE_HELPER="$ROOT_DIR/scripts/age-key-from-1password.sh"
+
+fail() { printf 'rudtal: %s\n' "$*" >&2; exit 1; }
+usage() {
+  cat >&2 <<'EOF'
+usage: scripts/rudtal <command> [options]
+
+Commands:
+  doctor [--offline]                         Check local prerequisites and state modes.
+  tools [--replace] [tool ...]               Install or verify repository-local pinned tools.
+  routine-access --hostname NAME             Create state/routine/kubeconfig through Tailscale.
+  scoped-talos issue --role reader|operator --node HOST --admin-config PATH --confirm
+  scoped-talos check --config PATH           Inspect a scoped client without a default config.
+  recover-admin --confirm-recover-admin      Break-glass recovery; never use in S10A tests.
+  status                                     Print non-secret Talos/Kubernetes/Cilium/Flux/Tailscale summaries.
+  clean [--dry-run]                          Remove only workflow-owned generated state and download cache.
+EOF
+  exit 64
+}
+require_safe_dir() {
+  local dir=$1 parent
+  case "$dir" in "$ROOT_DIR"|"$ROOT_DIR"/*) ;; *) fail "unsafe path outside worktree: $dir" ;; esac
+  [ ! -L "$dir" ] || fail "refusing symlink directory: $dir"
+  if [ -e "$dir" ]; then [ -d "$dir" ] || fail "not a directory: $dir"; else
+    parent=$(dirname -- "$dir"); [ "$parent" = "$dir" ] || require_safe_dir "$parent"; mkdir -- "$dir"
+  fi
+  chmod 700 -- "$dir"
+}
+valid_hostname() {
+  case "$1" in ''|*'/'*|*'..'*|*' '*|*'\t'*|*'\n'*) return 1 ;; esac
+  [[ "$1" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]
+}
+require_tool() { [ -x "$TOOLS_BIN/$1" ] && [ ! -L "$TOOLS_BIN/$1" ] || fail "missing repository-local tool: $TOOLS_BIN/$1; run scripts/rudtal tools"; }
+check_mode() {
+  local path=$1 expected=$2 actual
+  [ -e "$path" ] || return 0
+  [ ! -L "$path" ] || fail "refusing symlink: $path"
+  actual=$(stat -c '%a' "$path" 2>/dev/null || stat -f '%Lp' "$path")
+  [ "$actual" = "$expected" ] || fail "wrong mode on $path: expected $expected, got $actual"
+}
+platform() {
+  local os arch
+  os=${RUDTAL_TEST_OS:-$(uname -s)}; arch=${RUDTAL_TEST_ARCH:-$(uname -m)}
+  case "$os" in Darwin|darwin) os=darwin ;; Linux|linux) os=linux ;; *) fail "unsupported operating system: $os" ;; esac
+  case "$arch" in x86_64|amd64) arch=amd64 ;; arm64|aarch64) arch=arm64 ;; *) fail "unsupported architecture: $arch" ;; esac
+  printf '%s/%s\n' "$os" "$arch"
+}
+tool_version() {
+  local tool=$1 output
+  case "$tool" in talosctl) output=$("$TOOLS_BIN/$tool" version --client 2>&1) ;; kubectl) output=$("$TOOLS_BIN/$tool" version --client 2>&1) ;; helm) output=$("$TOOLS_BIN/$tool" version --short 2>&1) ;; flux) output=$("$TOOLS_BIN/$tool" version --client 2>&1) ;; cosign) output=$("$TOOLS_BIN/$tool" version 2>&1) ;; sops|age|age-keygen) output=$("$TOOLS_BIN/$tool" --version 2>&1) ;; esac
+  printf '%s\n' "$output"
+}
+doctor() {
+  local offline=0 tool command state status
+  [ "${1:-}" != --offline ] || { offline=1; shift; }
+  [ "$#" -eq 0 ] || usage
+  printf 'platform: %s\n' "$(platform)"
+  git -C "$ROOT_DIR" rev-parse --is-inside-work-tree >/dev/null 2>&1 || fail 'repository root is not a Git worktree'
+  printf 'git worktree: ready\n'
+  for command in git tailscale op; do
+    if command -v "$command" >/dev/null 2>&1; then printf '%s: installed' "$command"; else printf '%s: unavailable\n' "$command"; continue; fi
+    if [ "$offline" -eq 1 ]; then printf ' (offline check skipped)\n'; continue; fi
+    case "$command" in tailscale) "$command" status >/dev/null 2>&1 && status=ready || status=installed-but-unauthenticated ;; op) "$command" whoami >/dev/null 2>&1 && status=ready || status=installed-but-unauthenticated ;; git) status=ready ;; esac
+    printf ' (%s)\n' "$status"
+  done
+  for tool in talosctl kubectl flux helm sops age age-keygen cosign; do
+    if [ -x "$TOOLS_BIN/$tool" ] && [ ! -L "$TOOLS_BIN/$tool" ]; then printf '%s: installed\n' "$tool"; else printf '%s: unavailable\n' "$tool"; fi
+  done
+  require_safe_dir "$STATE_DIR"; check_mode "$STATE_DIR" 700
+  for state in "$ROUTINE_DIR" "$RECOVERY_DIR" "$RECOVERY_DIR/rendered" "$SCOPED_DIR"; do [ ! -e "$state" ] || check_mode "$state" 700; done
+  for state in "$ROUTINE_KUBECONFIG" "$RECOVERY_KUBECONFIG" "$RECOVERY_TALOSCONFIG"; do [ ! -e "$state" ] || check_mode "$state" 600; done
+}
+routine_access() {
+  local hostname=''
+  while [ "$#" -gt 0 ]; do case "$1" in --hostname) [ "$#" -ge 2 ] || usage; hostname=$2; shift 2 ;; *) usage ;; esac; done
+  hostname=${hostname:-${RUDTAL_TAILSCALE_HOSTNAME:-}}
+  valid_hostname "$hostname" || fail 'provide a hostname containing only letters, digits, dots, and hyphens'
+  command -v tailscale >/dev/null 2>&1 || fail 'Tailscale CLI is unavailable'
+  require_tool kubectl
+  require_safe_dir "$STATE_DIR"; require_safe_dir "$ROUTINE_DIR"
+  [ ! -L "$ROUTINE_KUBECONFIG" ] || fail "refusing symlink kubeconfig: $ROUTINE_KUBECONFIG"
+  rm -f -- "$ROUTINE_KUBECONFIG"
+  KUBECONFIG="$ROUTINE_KUBECONFIG" tailscale configure kubeconfig "$hostname"
+  chmod 600 -- "$ROUTINE_KUBECONFIG"
+  "$TOOLS_BIN/kubectl" --kubeconfig "$ROUTINE_KUBECONFIG" get --raw=/readyz >/dev/null
+  "$TOOLS_BIN/kubectl" --kubeconfig "$ROUTINE_KUBECONFIG" auth can-i get nodes | { IFS= read -r result; [ "$result" = yes ] || fail 'expected allowed RBAC action was denied'; }
+  "$TOOLS_BIN/kubectl" --kubeconfig "$ROUTINE_KUBECONFIG" auth can-i get secrets --all-namespaces | { IFS= read -r result; [ "$result" = no ] || fail 'expected denied RBAC action was allowed'; }
+  printf 'routine Kubernetes access ready at %s; allowed get nodes and denied get secrets.\n' "$ROUTINE_KUBECONFIG"
+}
+scoped_talos() {
+  local action=${1:-}; shift || true
+  case "$action" in
+    issue)
+      local role='' node='' admin='' output='' confirm=0
+      while [ "$#" -gt 0 ]; do case "$1" in --role) role=$2; shift 2 ;; --node) node=$2; shift 2 ;; --admin-config) admin=$2; shift 2 ;; --output) output=$2; shift 2 ;; --confirm) confirm=1; shift ;; *) usage ;; esac; done
+      case "$role" in reader|operator) ;; *) fail 'role must be reader or operator' ;; esac
+      valid_hostname "$node" || fail 'invalid Talos node hostname'
+      [ -f "$admin" ] && [ ! -L "$admin" ] || fail 'admin config must be a regular file'
+      [ "$confirm" -eq 1 ] || fail 'scoped client issuance requires --confirm'
+      require_tool talosctl; require_safe_dir "$STATE_DIR"; require_safe_dir "$SCOPED_DIR"
+      output=${output:-"$SCOPED_DIR/talosconfig-$role"}
+      case "$output" in "$SCOPED_DIR"/*) ;; *) fail 'scoped output must be inside state/scoped' ;; esac
+      [ ! -L "$output" ] || fail 'refusing scoped-client symlink'
+      "$TOOLS_BIN/talosctl" --talosconfig "$admin" --nodes "$node" config new "$output" --roles "os:$role" --crt-ttl 720h
+      chmod 600 -- "$output"
+      "$TOOLS_BIN/talosctl" --talosconfig "$output" config info
+      printf 'issued os:%s client with a 30-day lifetime at %s\n' "$role" "$output"
+      ;;
+    check)
+      [ "$#" -eq 2 ] && [ "$1" = --config ] || usage
+      require_tool talosctl; [ -f "$2" ] && [ ! -L "$2" ] || fail 'scoped config must be a regular file'; "$TOOLS_BIN/talosctl" --talosconfig "$2" config info
+      ;;
+    *) usage ;;
+  esac
+}
+recovery() {
+  [ "$#" -eq 1 ] && [ "$1" = --confirm-recover-admin ] || fail 'recover-admin requires --confirm-recover-admin'
+  [ -n "${RUDTAL_AGE_OP_REF:-}" ] || fail 'RUDTAL_AGE_OP_REF is required for break-glass recovery'
+  [ -z "${SOPS_AGE_KEY_FILE:-}" ] && [ -z "${SOPS_AGE_KEY:-}" ] || fail 'unset SOPS_AGE_KEY_FILE and SOPS_AGE_KEY before break-glass recovery'
+  require_tool sops; require_tool age-keygen; require_tool talosctl; require_tool kubectl
+  require_safe_dir "$STATE_DIR"; require_safe_dir "$RECOVERY_DIR"; require_safe_dir "$RECOVERY_DIR/rendered"
+  [ -x "$AGE_HELPER" ] || fail 'missing 1Password age helper'
+  local expected recipient
+  expected=$(while IFS= read -r line; do case "$line" in *'age1'*) printf '%s\n' "$line"; break ;; esac; done < "$ROOT_DIR/.sops.yaml")
+  recipient=$(SOPS_AGE_KEY_CMD="$AGE_HELPER" "$AGE_HELPER" | "$TOOLS_BIN/age-keygen" -y)
+  case "$expected" in *"$recipient"*) ;; *) fail '1Password identity does not match the repository age recipient' ;; esac
+  SOPS_AGE_KEY_CMD="$AGE_HELPER" "$TOOLS_BIN/sops" --decrypt --output /dev/null "$ROOT_DIR/talos/secrets.sops.yaml"
+  RUDTAL_GENERATED_DIR="$RECOVERY_DIR/rendered" SOPS_AGE_KEY_CMD="$AGE_HELPER" "$ROOT_DIR/scripts/render.sh" controlplane rudtal-cp-1
+  "$ROOT_DIR/scripts/validate.sh" "$RECOVERY_RENDERED_DIR/controlplane.yaml"
+  [ ! -L "$RECOVERY_KUBECONFIG" ] || fail 'refusing recovery kubeconfig symlink'
+  rm -f -- "$RECOVERY_KUBECONFIG"
+  "$TOOLS_BIN/talosctl" --talosconfig "$RECOVERY_TALOSCONFIG" kubeconfig "$RECOVERY_KUBECONFIG"
+  chmod 600 -- "$RECOVERY_KUBECONFIG" "$RECOVERY_TALOSCONFIG"
+  printf 'break-glass recovery completed; derived credentials are protected under state/recovery.\n'
+}
+status() {
+  [ "$#" -eq 0 ] || usage
+  require_tool talosctl; require_tool kubectl; require_tool flux
+  [ -f "$ROUTINE_KUBECONFIG" ] && [ ! -L "$ROUTINE_KUBECONFIG" ] || fail 'missing explicit routine kubeconfig; run routine-access'
+  "$TOOLS_BIN/kubectl" --kubeconfig "$ROUTINE_KUBECONFIG" get nodes
+  "$TOOLS_BIN/kubectl" --kubeconfig "$ROUTINE_KUBECONFIG" -n kube-system get daemonset/cilium deployment/cilium-operator
+  "$TOOLS_BIN/flux" --kubeconfig "$ROUTINE_KUBECONFIG" get kustomizations -A
+  "$TOOLS_BIN/flux" --kubeconfig "$ROUTINE_KUBECONFIG" get helmreleases -A
+  if command -v tailscale >/dev/null 2>&1; then tailscale status >/dev/null && printf 'Tailscale: ready\n' || printf 'Tailscale: installed-but-unauthenticated\n'; else printf 'Tailscale: unavailable\n'; fi
+  if [ -f "$RECOVERY_TALOSCONFIG" ] && [ ! -L "$RECOVERY_TALOSCONFIG" ]; then "$TOOLS_BIN/talosctl" --talosconfig "$RECOVERY_TALOSCONFIG" version --client; else printf 'Talos: no explicit local client config. Talos credentials alone do not make port 50000 reachable; use the separate approved machine-API network path.\n'; fi
+}
+path_has_symlink() {
+  local target=$1 part="$ROOT_DIR" rest segment
+  case "$target" in "$ROOT_DIR"/*) ;; *) return 0 ;; esac
+  rest=${target#"$ROOT_DIR"/}; IFS=/ read -r -a segments <<<"$rest"
+  for segment in "${segments[@]}"; do part="$part/$segment"; [ ! -L "$part" ] || return 0; done
+  return 1
+}
+clean() {
+  local dry=0 target relative
+  [ "${1:-}" != --dry-run ] || { dry=1; shift; }; [ "$#" -eq 0 ] || usage
+  for target in "$ROUTINE_DIR" "$RECOVERY_DIR" "$SCOPED_DIR" "$ROOT_DIR/.tools/cache"; do
+    case "$target" in "$ROOT_DIR"/*) ;; *) fail 'invalid cleanup target' ;; esac
+    [ "$target" != "$ROOT_DIR" ] && [ "$target" != "$ROOT_DIR/rudtal01" ] || fail 'protected cleanup target'
+    path_has_symlink "$target" && fail "refusing symlink-escaped cleanup target: $target"
+    relative=${target#"$ROOT_DIR"/}
+    [ -z "$(git -C "$ROOT_DIR" ls-files -- "$relative")" ] || fail "refusing tracked cleanup target: $relative"
+    if [ -e "$target" ]; then if [ "$dry" -eq 1 ]; then printf 'would remove %s\n' "$relative"; else rm -rf -- "$target"; printf 'removed %s\n' "$relative"; fi; fi
+  done
+}
+
+command=${1:-}; shift || true
+case "$command" in doctor) doctor "$@" ;; tools) exec "$ROOT_DIR/scripts/install-tools" "$@" ;; routine-access) routine_access "$@" ;; scoped-talos) scoped_talos "$@" ;; recover-admin) recovery "$@" ;; status) status "$@" ;; clean) clean "$@" ;; -h|--help|help|'') usage ;; *) usage ;; esac

@@ -1,7 +1,7 @@
 # Portable administration plan
 
-Status: design for S10A and S10B. No tool installer, credential, or access path
-is implemented by S07A.
+Status: S10A implementation complete; S10B is the supervised clean-machine
+drill. See the [portable administration runbook](../runbooks/portable-administration.md).
 
 ## Goal and trust boundaries
 

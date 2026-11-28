@@ -978,6 +978,152 @@ Optional exercise: use each ignored Tailscale kubeconfig to query `/readyz`,
 then identify which endpoint depends directly on the Operator Pod and which is
 served by the two ProxyGroup Pods.
 
+## Post-S08C review: from rebuildable cluster to usable homelab
+
+### What happened
+
+This was a repository-only architecture review. It changed no physical node,
+Talos machine configuration, Kubernetes object, Flux source, Tailscale account,
+credential, router, JetKVM or boot media. The review traced the completed
+three-node Talos build, Flux ownership, Cilium networking and Tailscale
+read-only API path, then evaluated the planned S09 rebuild and S10 portable
+administration work against the goal of running long-lived homelab workloads.
+
+The durable conclusion is recorded in `STATUS.md`: completing S10 would make the
+cluster reproducible and administratively recoverable, but would not add
+persistent storage, workload backups, service ingress, DNS/TLS automation,
+metrics, logs, alerts or an application-secret workflow.
+
+### Administrative lesson
+
+Rebuildability, availability and data recovery are separate properties. Git plus
+SOPS can recreate Talos and Flux desired state; it cannot recover data written
+inside a persistent volume. Two Tailscale proxy replicas can preserve the proxy
+path through one proxy or worker failure; they cannot preserve the Kubernetes
+API when the sole control-plane/etcd node is unavailable. A short-lived scoped
+Talos client also grants authorization but supplies no remote network route to
+the Talos API.
+
+For a small experimental homelab, keep the current single control plane until
+API downtime is genuinely inconvenient. Add capabilities in dependency order:
+resource visibility first; a deliberate LAN/tailnet service exposure and
+DNS/TLS path second; persistent storage plus off-node backup and a restore drill
+before keeping valuable application data. Treat Pod Security, default resource
+budgets, network policy and a dedicated application-secret identity as part of
+onboarding workloads rather than cleanup after deployment.
+
+No administrative command was needed because the evidence was the tracked
+configuration and handoff records. The reusable verification pattern is to
+compare declared Git state with runtime evidence before claiming a capability:
+an empty `apps/rudtal/kustomization.yaml` means no retained app, the recorded
+absence of a Metrics API means no resource metrics, and the absence of a
+StorageClass/PV means rebuild proof is not application-data recovery.
+
+Optional exercise: choose one hypothetical service you want to keep, then list
+its network endpoint, DNS name, certificate, storage, backup, restore objective
+and alert before selecting any Helm chart.
+
+## S10A: portable administration without global tools
+
+### What happened
+
+S10A added a checked-in manifest, `scripts/install-tools`, and the
+`scripts/rudtal` entry point. The manifest records an exact URL, SHA-256,
+archive member and expected executable for every supported Darwin/Linux amd64
+and arm64 tool. Installations live only in ignored `.tools/bin`; cached
+downloads live in ignored `.tools/cache`.
+
+The wrapper creates only explicit ignored `state/` paths. Routine access uses
+the Tailscale API proxy plus Kubernetes RBAC and never changes a default
+kubeconfig. Scoped Talos reader/operator clients are separate 30-day mTLS
+files; full recovery requires both the SOPS-encrypted repository input and the
+age identity read from 1Password. The complete S10B drill remains unexecuted.
+
+### Administrative lesson
+
+“Can run a command” and “is allowed to run it” are different layers. A pinned
+tool proves that the administrator used the expected client; SHA-256 verification
+binds the downloaded bytes to the reviewed release. Tailscale establishes a
+caller identity at the Kubernetes proxy, RBAC authorizes that identity, and
+neither implies access to the Talos machine API. Talos client certificates are
+separate mTLS credentials, and an age identity is stronger still because it
+unlocks the durable Talos cluster identity.
+
+Useful local-only commands:
+
+```sh
+./scripts/rudtal doctor --offline
+./scripts/rudtal tools
+./scripts/rudtal clean --dry-run
+```
+
+The first reports prerequisites without logging in, the second installs only
+checksum-verified repository-local binaries, and the third proves exactly which
+workflow-owned paths would be deleted. These checks are safe to repeat. A
+checksum/version mismatch is intentionally not repaired automatically: inspect
+the manifest/release, then use the explicit reviewed replacement path. Recovery
+from a bad local state is to run the contained cleaner and regenerate it; never
+fall back to an old home-directory kubeconfig or talosconfig.
+
+Credentialless fixtures covered supported/unsupported platforms, checksums,
+archive extraction, interrupted-download cleanup, modes, idempotence, routine
+RBAC construction, fake 1Password recovery and symlink-safe cleanup. No cluster
+or account command ran. S10B must supply the real account authentication and
+observe the same allowed/denied outcomes on a separate trusted machine.
+
+Optional exercise: run `./scripts/rudtal doctor --offline` in a fresh terminal,
+then explain why its `installed` result is not the same as a Tailscale or
+1Password `ready` result.
+
+## S10A documentation: how Talos authorizes `talosctl`
+
+### What happened
+
+The repository gained `docs/runbooks/talosctl-authentication.md`, a focused
+guide to obtaining, inspecting, using and removing a Talos client credential.
+It records the local-LAN path to the Talos API, scoped-client issuance from an
+existing administrator credential, 1Password retrieval, break-glass recovery,
+certificate expiry and failure diagnosis. No credential was opened and no live
+Talos or account command ran.
+
+### Administrative lesson
+
+`talosctl` uses a different trust system from Kubernetes. TCP reachability to
+the Talos API on port 50000 supplies the transport, mutual TLS proves both the
+node and the client, and roles embedded in the signed client certificate
+authorize individual API methods. The Tailscale Kubernetes proxy solves none of
+those three requirements for the Talos API.
+
+Useful checks are deliberately separate. `talosctl config info` inspects the
+chosen local context, role and lifetime without testing the network. A read-only
+`talosctl --talosconfig PATH --nodes NODE version` then proves reachability,
+trust and permission. A timeout points to the transport; a TLS error points to
+cluster trust or expiry; permission denied points to the certificate role.
+
+`--insecure` is limited to a node in maintenance mode before its first machine
+configuration. It is not a repair for an invalid or underprivileged credential
+on an installed cluster. Scoped certificates cannot be revoked one by one, so
+short lifetimes contain normal risk; suspected exposure of a powerful client
+may require Talos CA rotation or a fresh lab identity.
+
+Optional exercise: inspect a fixture or future reader configuration with
+`scoped-talos check`, name its endpoint, role and expiry, then explain why that
+still does not prove port 50000 is reachable.
+
+## S10A integration review
+
+A local tool install can check Flux and SOPS versions without access to the
+cluster. Flux needs `version --client`; SOPS omits the release tag's initial
+`v`. `rudtal status` uses `kind/name` references to list the Cilium DaemonSet
+and Operator Deployment in one read.
+
+No nodes, credentials, or live Flux resources changed. Verify a fresh
+trusted clone with `./scripts/rudtal doctor --offline` before configuring
+routine access. Use the existing recovery runbook for lost admin access.
+
+Optional exercise: compare `./scripts/rudtal doctor --offline` with the
+routine `status` command. Identify which needs the Kubernetes API.
+
 ## Entry template
 
 ```markdown

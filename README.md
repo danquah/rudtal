@@ -7,9 +7,15 @@ choose the next bounded task from [SESSION_PLAN.md](SESSION_PLAN.md). Shared age
 rules live in [AGENTS.md](AGENTS.md); `CLAUDE.md` directs Claude Code to the same
 rules. [LEARNING_LOG.md](LEARNING_LOG.md) explains what each completed session
 changed and builds a practical Talos administration reference as the lab grows.
-[ONEPASSWORD_RECOVERY.md](ONEPASSWORD_RECOVERY.md) defines the final
-cross-machine credential-recovery drill. The preceding portable workstation
-design is in [docs/plans/portable-administration.md](docs/plans/portable-administration.md).
+[ONEPASSWORD_RECOVERY.md](ONEPASSWORD_RECOVERY.md) defines the break-glass
+credential boundary. The operational entry point is
+[`docs/runbooks/portable-administration.md`](docs/runbooks/portable-administration.md):
+run `./scripts/rudtal doctor --offline`, then `./scripts/rudtal tools` from a
+fresh trusted clone. The separate
+[`talosctl` authentication guide](docs/runbooks/talosctl-authentication.md)
+explains Talos API certificates, roles, scoped-client issuance and break-glass
+recovery. The older portable-workstation design remains in
+[docs/plans/portable-administration.md](docs/plans/portable-administration.md).
 The deferred [three-control-plane experiment](docs/plans/ha-control-plane-experiment.md)
 captures the later etcd quorum and resource-cost exercise.
 
