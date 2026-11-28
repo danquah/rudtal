@@ -1128,11 +1128,12 @@ routine `status` command. Identify which needs the Kubernetes API.
 
 Each app gets a Talos directory and a retained local claim on its worker.
 Pod replacement can preserve files, but worker loss can still lose data.
-Backup to flab is deferred. Flux does not load the staged workload or ingress
-bundle until it is listed in the active app root.
+Backup to flab is deferred. Each app has separate workload and ingress roots.
+The shared StorageClass describes binding, not allocation or a backup.
+Flux does not apply these resources before their roots list them.
 
-`kubectl kustomize` renders each bundle without applying it. To remove access
-after rollout, revert the ingress commit without deleting the claims.
+`kubectl kustomize` renders each bundle without applying it. To retire one
+app, remove its ingress and workload entries without deleting its claim.
 No live or physical state changed during preparation.
 
 Optional exercise after rollout: compare a task's finish time with the

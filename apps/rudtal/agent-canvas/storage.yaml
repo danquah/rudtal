@@ -1,0 +1,48 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: agent-canvas
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+---
+apiVersion: v1
+kind: PersistentVolume
+metadata:
+  name: agent-canvas-local
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  storageClassName: rudtal-agent-local
+  capacity:
+    storage: 20Gi
+  accessModes: [ReadWriteOnce]
+  persistentVolumeReclaimPolicy: Retain
+  claimRef:
+    namespace: agent-canvas
+    name: agent-canvas-data
+  local:
+    path: /var/mnt/agent-canvas
+  nodeAffinity:
+    required:
+      nodeSelectorTerms:
+        - matchExpressions:
+            - key: kubernetes.io/hostname
+              operator: In
+              values: [rudtal-worker-1]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: agent-canvas-data
+  namespace: agent-canvas
+  annotations:
+    kustomize.toolkit.fluxcd.io/prune: disabled
+spec:
+  storageClassName: rudtal-agent-local
+  volumeName: agent-canvas-local
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 20Gi

@@ -1,21 +1,16 @@
 apiVersion: cilium.io/v2
-kind: CiliumClusterwideNetworkPolicy
+kind: CiliumNetworkPolicy
 metadata:
-  name: rudtal-agents
+  name: t3code
+  namespace: t3code
 spec:
-  endpointSelector:
-    matchExpressions:
-      - key: k8s:io.kubernetes.pod.namespace
-        operator: In
-        values: [agent-canvas, t3code]
+  endpointSelector: {}
   ingress:
     - fromEndpoints:
         - matchLabels:
             k8s:io.kubernetes.pod.namespace: tailscale
       toPorts:
         - ports:
-            - port: "8000"
-              protocol: TCP
             - port: "3773"
               protocol: TCP
   egress:

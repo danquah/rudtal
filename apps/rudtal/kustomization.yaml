@@ -1,4 +1,4 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
-# Enable the staged agents bundle only after the rollout prerequisites pass.
+# Enable each app and its ingress separately after the rollout checks pass.
 resources: []

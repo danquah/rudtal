@@ -14,20 +14,3 @@ spec:
       name: agent-canvas
       port:
         number: 8000
----
-apiVersion: networking.k8s.io/v1
-kind: Ingress
-metadata:
-  name: t3code
-  namespace: t3code
-  annotations:
-    tailscale.com/tags: tag:rudtal-agents
-spec:
-  ingressClassName: tailscale
-  tls:
-    - hosts: [rudtal-t3code]
-  defaultBackend:
-    service:
-      name: t3code
-      port:
-        number: 3773

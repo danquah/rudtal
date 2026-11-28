@@ -1,8 +1,8 @@
 # Agent apps on Rudtal
 
-Prepared, not enabled. Flux still reconciles the empty `apps/rudtal` root.
-Deploy only after the operator approves the Talos changes and access policy.
-The laptop is a client; each app owns its provider processes on its worker.
+Both apps are prepared, not enabled. Flux still reconciles the empty
+`apps/rudtal` root. Select either app; repeat the steps for the other only if
+wanted. The laptop is a client; each app runs agents on its worker.
 
 | App | Worker | Talos path | Kubernetes claim | Private HTTPS name |
 | --- | --- | --- | --- | --- |
@@ -16,11 +16,11 @@ without the image's automatic Claude Code install. Review the third-party
 image before giving it provider credentials. Do not disable provider sandboxing
 or relax Pod Security to work around a failed provider test.
 
-## 1. Create the directories
+## 1. Create the selected app's directory
 
 Use the pinned Talos `v1.12.12` client from a trusted LAN workstation. The
 routine Tailscale Kubernetes client cannot patch Talos or administer Kubernetes.
-For each worker, use the approved client from the
+For the selected worker, use the approved client from the
 [Talos authentication runbook](talosctl-authentication.md). Match the endpoint,
 wired MAC and NVMe disk against [inventory](../../INVENTORY.md) in the same
 session. Check space on the `EPHEMERAL` filesystem: 20 GiB is a claim size,
@@ -42,21 +42,28 @@ The patch retains the hostname and adds one directory volume. It does not
 repartition or wipe the disk. After matching the inventory and reviewing the
 preview, repeat the patch command without `--dry-run`. Keep `--mode=no-reboot`:
 if Talos refuses, stop rather than forcing a restart. Run `get volumestatus
-u-agent-canvas` and `get mountstatus` on that endpoint. Expect a ready volume at
-`/var/mnt/agent-canvas`. Repeat for `.123` with `rudtal-worker-2.yaml` and check
-`u-t3code` and `/var/mnt/t3code`. Do not print or share the machine config.
+`u-agent-canvas` and `get mountstatus` on that endpoint. Expect a ready volume
+at `/var/mnt/agent-canvas`. For T3 Code, use `192.168.1.123` and
+`rudtal-worker-2.yaml`; check `u-t3code` and `/var/mnt/t3code`. Do not print or
+share the machine config.
 
-If the directory is missing or the node is not Ready, do not activate the
-apps. Before first use, an approved config change can remove the new volume
+If the directory is missing or the node is not Ready, do not activate that
+app. Before first use, an approved config change can remove the new volume
 document to undo the mount. Do not wipe `EPHEMERAL` to undo this change.
 
-## 2. Activate the workloads
+## 2. Activate the selected workload
 
-Add `agents` to `resources` in [`apps/rudtal/kustomization.yaml`](../../apps/rudtal/kustomization.yaml)
-and merge the reviewed change to `main`. Flux will create both namespaces,
-retained static volumes, workloads and the network policy. Do not add
-`agents/tailnet` yet. Verify Ready Pods on the intended workers and Bound claims
-with an approved LAN Kubernetes client:
+With the first app, add `agent-local-storage.yaml` to `resources` in
+[`infrastructure/configs/kustomization.yaml`](../../infrastructure/configs/kustomization.yaml).
+It declares the shared, non-default StorageClass and does not provision disks.
+Leave it in place while either app uses the class.
+
+In [`apps/rudtal/kustomization.yaml`](../../apps/rudtal/kustomization.yaml), add
+`agent-canvas` or `t3code` to `resources` and merge the reviewed change to
+`main`. Flux creates that app's namespace, retained storage, workload and
+network policy. Do not add its `tailnet` entry yet. Run the matching checks
+with an approved LAN Kubernetes client. Expect a Ready Pod on the intended
+worker and a Bound claim:
 
 ```sh
 ./.tools/bin/kubectl --kubeconfig state/kubeconfig -n agent-canvas get pods,pvc -o wide
@@ -80,16 +87,17 @@ allow would bypass this restriction. If it still applies, stop and review the
 policy; do not replace it while traveling without an independent recovery path.
 No new grant automatically overrides an existing allow.
 
-After those checks pass, add `agents/tailnet` to the same Flux root and merge
-that change. Read each `Ingress` address with the LAN client. Do not enable
-Funnel or forward router ports. Before adding provider credentials, verify:
+After those checks pass, add only the selected app's ingress path
+(`agent-canvas/tailnet` or `t3code/tailnet`) to the same app root and merge.
+Read its `Ingress` address with the LAN client. Do not enable Funnel or
+forward router ports. Before adding provider credentials, verify:
 
-- From the allowed laptop, both HTTPS URLs open. In a fresh browser profile,
+- From the allowed laptop, the HTTPS URL opens. In a fresh browser profile,
   Canvas at `/canvas` requires its API key; T3 Code requires device pairing.
-  Check that neither unpaired client can access a workspace or start a turn.
-- A denied tailnet identity cannot reach either HTTPS endpoint. A device off
-  the tailnet cannot access the apps. Revert the ingress addition if any check
-  fails.
+  Check that a client without app credentials cannot access a workspace or
+  start a turn.
+- A denied tailnet identity and a device off the tailnet cannot reach the
+  endpoint. Remove that app's ingress entry if any check fails.
 
 Canvas generates an API key on its volume; the manifest disables injecting
 it into HTML. On a trusted Mac without clipboard sharing, copy it directly
@@ -118,11 +126,12 @@ and workspaces remain; pod replacement can interrupt a running turn.
 
 ## Rollback and deferred backup
 
-Revert the ingress commit to remove remote access. Then revert the workload
-commit if necessary. The namespace, PV and PVC are excluded from Flux pruning;
+To retire either app, remove its ingress entry first, then its workload
+entry. Leave the other app's entries and the shared StorageClass alone.
+The retired app's namespace, PV and PVC are excluded from Flux pruning;
 `Retain` protects the PV on claim removal. Neither protects disk contents from
-node loss or an `EPHEMERAL` wipe. Do not delete the namespaces, claims or volume
-directories to roll back an app. Do not run S09 with the only copies on Rudtal.
+node loss or an `EPHEMERAL` wipe. Delete retained data only as a separate,
+approved step. Do not run S09 with the only copies on Rudtal.
 
 **Deferred:** Set up encrypted backups of both app volumes to flab and test
 restoring them. Confirm the flab host and storage path before implementation.

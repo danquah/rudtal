@@ -70,9 +70,9 @@ applications from racing infrastructure. New Helm releases must use a pinned
 chart version, pinned values and a documented dependency; use OCI digests for
 images where practical and avoid `latest` tags.
 
-For OpenHands Agent Canvas and T3 Code, see the
-[agent app rollout](../../docs/runbooks/agent-apps.md). The workload and
-tailnet bundles stay out of the active root until their checks pass.
+The [agent app rollout](../../docs/runbooks/agent-apps.md) enables OpenHands
+Agent Canvas and T3 Code separately. Both workloads and their optional
+Tailscale ingress stay out of the active app root until their checks pass.
 
 ## Flux version and local CLI
 
