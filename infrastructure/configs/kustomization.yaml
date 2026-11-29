@@ -1,5 +1,5 @@
 apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 # Platform configuration follows the controller Kustomization dependency.
-# Add agent-local-storage.yaml with the first agent app rollout.
-resources: []
+resources:
+  - agent-local-storage.yaml
