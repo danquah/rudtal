@@ -9,7 +9,8 @@ spec:
     - name: infra-configs
   interval: 10m
   retryInterval: 2m
-  timeout: 5m
+  # Allow for chart fetch and the Canvas Helm release's 10-minute install.
+  timeout: 15m
   sourceRef:
     kind: GitRepository
     name: flux-system

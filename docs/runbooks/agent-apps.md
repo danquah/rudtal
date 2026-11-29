@@ -1,8 +1,8 @@
 # Agent apps on Rudtal
 
-Both apps are prepared, not enabled. Flux still reconciles the empty
-`apps/rudtal` root. Select either app; repeat the steps for the other only if
-wanted. The laptop is a client; each app runs agents on its worker.
+Both workloads are enabled in `apps/rudtal`. Tailscale ingress is still disabled.
+Each app runs its agents on its worker; the laptop is only a client. The
+activation and removal steps apply to either app independently.
 
 | App | Worker | Talos path | Kubernetes claim | Private HTTPS name |
 | --- | --- | --- | --- | --- |
@@ -16,10 +16,45 @@ without the image's automatic Claude Code install. Review the third-party
 image before giving it provider credentials. Do not disable provider sandboxing
 or relax Pod Security to work around a failed provider test.
 
+## Remote admin through JetKVM
+
+Use the existing JetKVM SSH key and verify the device against its saved host
+key. Set `JETKVM_TAILNET_IP` to the verified tailnet IPv4 address. The SSH
+host key for the tested unit is stored under its prior LAN address `.17`.
+In a separate terminal, run:
+
+```sh
+ssh -N -o HostName="$JETKVM_TAILNET_IP" -o HostKeyAlias=192.168.1.17 \
+  -o StrictHostKeyChecking=yes -o ForwardAgent=no -o ExitOnForwardFailure=yes \
+  -D 127.0.0.1:11080 -L 127.0.0.1:16443:192.168.1.121:6443 root@192.168.1.17
+```
+
+This opens two laptop-only listeners. No cluster or tailnet setting changes.
+Stop SSH to close both. Keep all Talos and Kubernetes credentials on the laptop.
+
+For Talos, keep the real endpoint address for TLS and let `cp-1` proxy to
+the worker. Apply the proxy variables only to `talosctl` commands:
+
+```sh
+HTTPS_PROXY=socks5://127.0.0.1:11080 NO_PROXY= no_proxy= \
+  ./downloads/talosctl-v1.12.12-darwin-arm64 --talosconfig "$TALOSCONFIG" \
+  --endpoints 192.168.1.121 --nodes 192.168.1.122 get links
+```
+
+The Talos TLS transport is verified, not client authentication. Use an approved
+client and complete the identity and disk checks before any patch. Use the same
+proxy and control-plane endpoint for the remaining Talos checks and patches.
+
+For Kubernetes, add `--server=https://127.0.0.1:16443` and
+`--tls-server-name=192.168.1.121` to commands that use `state/kubeconfig`.
+This preserves server verification. `/readyz` returned `ok` through this
+forward; do not use SOCKS for Kubernetes.
+
 ## 1. Create the selected app's directory
 
-Use the pinned Talos `v1.12.12` client from a trusted LAN workstation. The
-routine Tailscale Kubernetes client cannot patch Talos or administer Kubernetes.
+Use the pinned Talos `v1.12.12` client on a trusted LAN workstation or through
+the verified JetKVM transport above.
+The routine Tailscale Kubernetes client cannot patch Talos or administer Kubernetes.
 For the selected worker, use the approved client from the
 [Talos authentication runbook](talosctl-authentication.md). Match the endpoint,
 wired MAC and NVMe disk against [inventory](../../INVENTORY.md) in the same
@@ -71,11 +106,31 @@ worker and a Bound claim:
 ./.tools/bin/flux --kubeconfig state/kubeconfig get helmrelease -n agent-canvas
 ```
 
+The first Canvas chart fetch and 1.62 GiB image pull can outlast a short
+client wait. Check the HelmRelease and Pod events before retrying. The
+`apps` health check allows 15 minutes; the Helm install allows 10 minutes.
+
 The agents have no Kubernetes API tokens. The Cilium policy allows ingress from
 Tailscale proxy Pods, and egress to CoreDNS and public HTTPS. Verify policy
 enforcement and outbound provider access before entering credentials. Use
 HTTPS Git remotes for this pilot. Do not give either app cluster admin configs,
 Talos credentials, or host mounts.
+
+Before enabling ingress, use `kubectl port-forward` through the JetKVM
+Kubernetes bridge to check either UI from the laptop. Run one command per
+terminal and stop it when done:
+
+```sh
+./.tools/bin/kubectl --kubeconfig state/kubeconfig --server=https://127.0.0.1:16443 \
+  --tls-server-name=192.168.1.121 -n agent-canvas port-forward \
+  --address=127.0.0.1 svc/agent-canvas 18080:8000
+./.tools/bin/kubectl --kubeconfig state/kubeconfig --server=https://127.0.0.1:16443 \
+  --tls-server-name=192.168.1.121 -n t3code port-forward \
+  --address=127.0.0.1 svc/t3code 13773:3773
+```
+
+Open `http://127.0.0.1:18080/canvas` or `http://127.0.0.1:13773` respectively.
+These listeners are local only and are not the app's normal access path.
 
 ## 3. Enable private browser access
 

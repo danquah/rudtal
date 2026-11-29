@@ -5,6 +5,55 @@ Update it at the end of every working session. Keep it factual and do not put
 credentials, private keys, tokens, rendered machine configurations or kubeconfigs
 here.
 
+## Both agent workloads deployed
+
+- Used the JetKVM tunnel to reach both APIs. The old Talos client had
+  expired and trusted a different CA. The current encrypted bundle and
+  protected local age identity produced a usable admin client. Its
+  temporary file and patch previews were removed.
+- Matched both workers' reserved endpoints, wired MACs and internal NVMe
+  disks to inventory. Talos added `/var/mnt/agent-canvas` on worker-1 and
+  `/var/mnt/t3code` on worker-2 with `--mode=no-reboot`. Both volumes and
+  nodes were Ready. Boot media and physical power were not changed.
+- Flux activated both workloads from `main` at `596d208`. Both Pods reached
+  `1/1` Ready on their intended workers and both claims were Bound. Both
+  browser onboarding screens loaded through loopback port forwards.
+  The first Canvas install exceeded the old five-minute Flux health check;
+  the HelmRelease later became Ready. The app health timeout is now 15 minutes.
+- Next: follow the [rollout guide](docs/runbooks/agent-apps.md) to onboard
+  through JetKVM, or verify tailnet allow/deny policy before enabling ingress.
+  No ingress, provider login, disconnect test or backup was configured.
+
+## JetKVM admin transport
+
+- The reachable JetKVM matched the saved SSH host key for `192.168.1.17`
+  and accepted the existing SSH credential. It forwarded to `cp-1` on
+  both API ports. Kubernetes `/readyz` returned `ok` with the LAN client.
+- Kubelet reported about 463 GiB free on each worker's node filesystem.
+  The Talos TLS server presented its certificate through SOCKS, but no
+  approved Talos client file was found in the documented local paths.
+  Worker MAC and disk identity, power and boot media were not checked.
+- Next: retrieve the approved Talos client and use the
+  [JetKVM procedure](docs/runbooks/agent-apps.md#remote-admin-through-jetkvm)
+  to verify the workers. No Connector is needed for this session.
+  Tunnels were closed. No machine, app, or tailnet setting changed.
+
+## Agent rollout access recheck
+
+- With Tailscale connected, Kubernetes `/readyz` returned `ok`. All three
+  nodes and six Flux Kustomizations were Ready on `main` at `caad4c3`.
+  The routine client could read Flux but could not patch it.
+- The LAN Kubernetes port and both worker Talos ports still timed out.
+  No worker identity, disk, power, or boot media checks were possible.
+  No deployment or configuration change occurred.
+- Remote option: use an already approved home-LAN admin host, if available.
+  Otherwise review a separate, temporary Tailscale subnet Connector managed
+  by Flux. Route only `192.168.1.121/32` and restrict access to TCP `50000`
+  before approving the route. Talos can proxy worker requests through `cp-1`.
+  No Connector or policy change has been made. Follow the
+  [rollout guide](docs/runbooks/agent-apps.md) after confirming access.
+  Keep app ingress and flab backup deferred as recorded below.
+
 ## Agent app rollout deferred
 
 - The split bundles are committed as `ffe6aeb`. Both workloads and both

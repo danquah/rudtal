@@ -1147,6 +1147,54 @@ Talos `get links` request. Each checks a different API and credential.
 Optional exercise after rollout: compare a task's finish time with the
 laptop's reconnect time. Then replace the pod and verify the saved result.
 
+## Tailscale access recheck
+
+`kubectl get --raw=/readyz` confirmed the Kubernetes proxy path after
+Tailscale connected. `kubectl auth can-i patch kustomizations` confirmed
+the routine role could not change Flux. Neither check verifies Talos
+machine access; the workers' TCP port 50000 still timed out.
+
+No live changes ran. Optional exercise: from the LAN, compare a Talos
+`get links` result with the worker's wired MAC in inventory.
+
+## Remote rollout options
+
+The exit node is not a LAN subnet router. A separate Connector could
+advertise only the control-plane address. Talos would still require a
+client certificate and could proxy worker requests from that endpoint.
+The current wildcard policy, if still present, must not grant access
+to the new route. No network or machine changes were made.
+
+Optional exercise: identify which address `talosctl` dials and which
+machine `--nodes` selects when the control plane proxies a request.
+
+## JetKVM as a temporary relay
+
+The JetKVM console is not a Talos shell. Its existing SSH service can relay
+traffic from the laptop to the home LAN. `ssh -L` relayed Kubernetes `/readyz`;
+`ssh -D` reached the Talos TLS server while keeping its real IP for certificate
+checks. Talos client authentication remains separate and was not tested.
+
+No new key, route or machine setting was added. Close the SSH process to remove
+both listeners. Optional exercise: compare `/readyz` with and without the forward.
+
+## Agent workloads deployed through JetKVM
+
+The SSH tunnel transported but did not authenticate either cluster API.
+The recovered Talos client matched the current CA. `get links` and `get
+disks` established worker identity. After a dry run, `patch mc --mode=no-reboot`
+added one directory per worker without a restart. `VolumeStatus` and
+`MountStatus` confirmed the expected paths.
+
+Flux applied the retained claims and both workloads. The Canvas cold pull
+outlasted the first app health check, but its Pod and HelmRelease became
+Ready. `kubectl port-forward` showed both onboarding screens without
+enabling ingress. Remove the app root entry to retire a workload without
+deleting its claim or data.
+
+Optional exercise: issue a harmless task after onboarding, disconnect the
+laptop, then compare its completion time with the reconnect time.
+
 ## Entry template
 
 ```markdown
