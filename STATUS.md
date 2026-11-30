@@ -5,6 +5,20 @@ Update it at the end of every working session. Keep it factual and do not put
 credentials, private keys, tokens, rendered machine configurations or kubeconfigs
 here.
 
+## Private app URLs active
+
+- The operator reported saving the narrower tailnet policy. JetKVM worked,
+  the routine Kubernetes proxy returned `ok`, and the Danish exit node
+  remained available.
+- Flux applied both Tailscale ingress entries from `main` at `6dc3196`.
+  Chromium opened the Canvas API-key screen and the T3 Code pairing screen
+  at the private URLs in the [rollout guide](docs/runbooks/agent-apps.md).
+- Neither proxy has a Funnel listener. Public DNS returned no A or AAAA
+  records for either name, and the tagged exit node saw neither peer or route.
+- Next: retrieve the Canvas key or issue a T3 pairing link if needed, then
+  test an agent turn across a laptop disconnect. No provider credentials,
+  machine changes, boot changes, or backup were added.
+
 ## Both agent workloads deployed
 
 - Used the JetKVM tunnel to reach both APIs. The old Talos client had

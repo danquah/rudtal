@@ -1195,6 +1195,19 @@ deleting its claim or data.
 Optional exercise: issue a harmless task after onboarding, disconnect the
 laptop, then compare its completion time with the reconnect time.
 
+## Private HTTPS access verified
+
+The wildcard grant had to be removed: a narrower Tailscale grant does not
+override an existing allow. The operator saved the policy before Flux
+enabled the two ingress entries. Chromium reached both sign-in screens.
+`tailscale serve status --json` showed HTTPS but no Funnel. The exit node
+had no peer or route to either app. These checks did not require app secrets.
+
+Remove the ingress root entries to close access without deleting app data.
+
+Optional exercise: use the policy editor to check which rule permits the
+operator to reach TCP 443 on `tag:rudtal-agents`.
+
 ## Entry template
 
 ```markdown

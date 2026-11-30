@@ -1,8 +1,12 @@
 # Agent apps on Rudtal
 
-Both workloads are enabled in `apps/rudtal`. Tailscale ingress is still disabled.
+Both workloads and their private Tailscale ingress are enabled in `apps/rudtal`.
 Each app runs its agents on its worker; the laptop is only a client. The
 activation and removal steps apply to either app independently.
+
+Connect to Tailscale, then open [OpenHands Agent Canvas](https://rudtal-agent-canvas.snares-tortoise.ts.net/canvas/)
+or [T3 Code](https://rudtal-t3code.snares-tortoise.ts.net/). Use JetKVM only
+for administration or first-time credential retrieval.
 
 | App | Worker | Talos path | Kubernetes claim | Private HTTPS name |
 | --- | --- | --- | --- | --- |
@@ -116,9 +120,9 @@ enforcement and outbound provider access before entering credentials. Use
 HTTPS Git remotes for this pilot. Do not give either app cluster admin configs,
 Talos credentials, or host mounts.
 
-Before enabling ingress, use `kubectl port-forward` through the JetKVM
-Kubernetes bridge to check either UI from the laptop. Run one command per
-terminal and stop it when done:
+To diagnose ingress or test either UI without it, use `kubectl port-forward`
+through the JetKVM Kubernetes bridge. Run one command per terminal and stop it
+when done:
 
 ```sh
 ./.tools/bin/kubectl --kubeconfig state/kubeconfig --server=https://127.0.0.1:16443 \
@@ -141,6 +145,59 @@ allowed identity and a denied identity. The existing documented wildcard
 allow would bypass this restriction. If it still applies, stop and review the
 policy; do not replace it while traveling without an independent recovery path.
 No new grant automatically overrides an existing allow.
+
+For the reviewed single-user policy, remove the global `*` to `*` grant.
+Add the grants below in its place. Preserve the existing API proxy and exit
+node grants, SSH rules, auto-approvals and tests. The `autogroup:self` grant
+covers the operator's own untagged devices; the JetKVM grant covers the
+verified SSH and web path whether or not JetKVM is tagged. If other devices
+depend on the global grant, review their required flows before saving.
+
+Keep a copy of the old policy and verify the policy console is reachable
+without Tailscale. Merge the app tag owner and append the new tests:
+
+```json
+{
+  "tagOwners": {
+    "tag:rudtal-agents": ["tag:rudtal-k8s-operator"]
+  },
+  "grants": [
+    {
+      "src": ["mads@danquah.dk"],
+      "dst": ["autogroup:self"],
+      "ip": ["*"]
+    },
+    {
+      "src": ["mads@danquah.dk"],
+      "dst": ["100.92.254.26"],
+      "ip": ["tcp:22", "tcp:80", "tcp:443"]
+    },
+    {
+      "src": ["mads@danquah.dk"],
+      "dst": ["tag:rudtal-agents"],
+      "ip": ["tcp:443"]
+    }
+  ],
+  "tests": [
+    {
+      "src": "mads@danquah.dk",
+      "proto": "tcp",
+      "accept": ["100.92.254.26:22", "100.92.254.26:80", "tag:rudtal-agents:443"],
+      "deny": ["tag:rudtal-agents:22"]
+    },
+    {
+      "src": "tag:rudtal-denmark-exit",
+      "proto": "tcp",
+      "deny": ["tag:rudtal-agents:443"]
+    }
+  ]
+}
+```
+
+The deny test asserts a lack of access; it does not deny traffic by itself.
+If a test fails, review the overlapping grants before saving. After saving,
+verify JetKVM SSH, Kubernetes `/readyz`, and the exit node before enabling
+ingress. Restore the old policy if existing access fails.
 
 After those checks pass, add only the selected app's ingress path
 (`agent-canvas/tailnet` or `t3code/tailnet`) to the same app root and merge.
@@ -165,9 +222,10 @@ from the Pod to the clipboard using the LAN admin client:
 
 Paste it into Canvas. Clear the clipboard after use. Use a local trusted
 terminal, not an agent transcript. To pair T3 Code, separately issue a short
-one-time link in that terminal. Set `T3_URL` to the verified HTTPS address:
+one-time link in that terminal:
 
 ```sh
+T3_URL=https://rudtal-t3code.snares-tortoise.ts.net
 ./.tools/bin/kubectl --kubeconfig state/kubeconfig -n t3code exec deployment/t3code -- \
   t3 auth pairing create --base-url "$T3_URL"
 ```
