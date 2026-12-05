@@ -1208,6 +1208,19 @@ Remove the ingress root entries to close access without deleting app data.
 Optional exercise: use the policy editor to check which rule permits the
 operator to reach TCP 443 on `tag:rudtal-agents`.
 
+## Agent app session handoff
+
+Two private HTTPS entry points reach separate worker-local workloads. Git
+and Flux restore configuration, not app data. Losing the laptop connection
+does not stop the Pods; losing the worker can still lose its unbacked data.
+
+`kubectl get --raw=/readyz`, node and Pod status, and HTTPS checks all passed.
+No cluster state changed. Find the approved admin and rollback commands in
+the [agent apps runbook](docs/runbooks/agent-apps.md).
+
+Optional exercise: run a disposable task and record whether its completion
+time precedes the laptop's reconnect time.
+
 ## Entry template
 
 ```markdown

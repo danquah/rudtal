@@ -5,6 +5,26 @@ Update it at the end of every working session. Keep it factual and do not put
 credentials, private keys, tokens, rendered machine configurations or kubeconfigs
 here.
 
+## Next session: agent app handoff
+
+- Start from current `origin/main`. Flux watches GitHub `main`, not the
+  archived `experiment/portable-admin-s10a` checkout.
+- The [agent apps runbook](docs/runbooks/agent-apps.md) has the live URLs,
+  first-login steps, and rollback. Normal use needs Tailscale, not JetKVM.
+  For first-time credential retrieval or administration, use the JetKVM
+  tunnel; the routine Kubernetes API proxy remains read-only.
+- Read-only handoff check: Kubernetes `/readyz` returned `ok`; all three
+  nodes and the `apps` Kustomization were Ready at `main@52a03bc`. Both Pods
+  were `1/1` on their assigned workers with zero restarts. Both HTTPS URLs
+  returned `200`. Provider login and agent execution were not tested.
+- Next: onboard each app if needed, then run a harmless task and verify
+  that it completes while the laptop is disconnected. The workers each
+  hold one app's state on local NVMe. No failover or backup is configured.
+  Set up encrypted backups of both volumes to flab and test a restore
+  before relying on them. Do not run S09 while Rudtal holds the only copies.
+- No cluster, tailnet, or physical settings changed in this session. Boot
+  media were not checked; the last documented setup uses internal NVMe.
+
 ## Private app URLs active
 
 - The operator reported saving the narrower tailnet policy. JetKVM worked,
@@ -34,9 +54,8 @@ here.
   browser onboarding screens loaded through loopback port forwards.
   The first Canvas install exceeded the old five-minute Flux health check;
   the HelmRelease later became Ready. The app health timeout is now 15 minutes.
-- Next: follow the [rollout guide](docs/runbooks/agent-apps.md) to onboard
-  through JetKVM, or verify tailnet allow/deny policy before enabling ingress.
-  No ingress, provider login, disconnect test or backup was configured.
+- At workload deployment, ingress, provider login, disconnect testing, and
+  backups were still pending. See the current handoff above.
 
 ## JetKVM admin transport
 

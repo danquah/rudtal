@@ -45,9 +45,9 @@ HTTPS_PROXY=socks5://127.0.0.1:11080 NO_PROXY= no_proxy= \
   --endpoints 192.168.1.121 --nodes 192.168.1.122 get links
 ```
 
-The Talos TLS transport is verified, not client authentication. Use an approved
-client and complete the identity and disk checks before any patch. Use the same
-proxy and control-plane endpoint for the remaining Talos checks and patches.
+The recovered Talos client previously authenticated over this path and was
+removed after use. Check worker identity before any patch. Use the same proxy
+and control-plane endpoint for all Talos checks and patches.
 
 For Kubernetes, add `--server=https://127.0.0.1:16443` and
 `--tls-server-name=192.168.1.121` to commands that use `state/kubeconfig`.
@@ -212,8 +212,10 @@ forward router ports. Before adding provider credentials, verify:
   endpoint. Remove that app's ingress entry if any check fails.
 
 Canvas generates an API key on its volume; the manifest disables injecting
-it into HTML. On a trusted Mac without clipboard sharing, copy it directly
-from the Pod to the clipboard using the LAN admin client:
+it into HTML. Use the LAN admin client, or add the
+[JetKVM Kubernetes flags](#remote-admin-through-jetkvm) to both commands below.
+On a trusted Mac without clipboard sharing, copy the Canvas key directly
+from the Pod to the clipboard:
 
 ```sh
 ./.tools/bin/kubectl --kubeconfig state/kubeconfig -n agent-canvas exec statefulset/agent-canvas -- \

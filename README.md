@@ -2,6 +2,10 @@
 
 A rebuildable Talos Kubernetes learning lab for three GMKtec mini PCs.
 
+For OpenHands Agent Canvas and T3 Code, see the
+[agent apps runbook](docs/runbooks/agent-apps.md) for the private HTTPS URLs,
+first sign-in, storage, and rollback.
+
 For a new Codex or Claude Code session, start with [STATUS.md](STATUS.md), then
 choose the next bounded task from [SESSION_PLAN.md](SESSION_PLAN.md). Shared agent
 rules live in [AGENTS.md](AGENTS.md); `CLAUDE.md` directs Claude Code to the same
