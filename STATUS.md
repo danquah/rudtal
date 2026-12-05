@@ -5,6 +5,17 @@ Update it at the end of every working session. Keep it factual and do not put
 credentials, private keys, tokens, rendered machine configurations or kubeconfigs
 here.
 
+## S10B worktree checkpoint
+
+- `s10b-portable-admin` saves the admin containers and supervised checklist.
+  The authenticated drill has not run. Next: use the
+  [S10B checklist](docs/runbooks/portable-administration.md#exact-supervised-s10b-checklist)
+  from a trusted host with the operator present.
+- `html-operations-report` saves the report plan, data, and generator separately.
+  The generated HTML and CI integration are not part of that checkpoint.
+- These branches do not change GitHub `main`. No cluster, tailnet, credentials,
+  or boot media were changed or checked.
+
 ## Next session: agent app handoff
 
 - Start from current `origin/main`. Flux watches GitHub `main`, not the

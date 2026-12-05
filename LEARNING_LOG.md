@@ -1221,6 +1221,15 @@ the [agent apps runbook](docs/runbooks/agent-apps.md).
 Optional exercise: run a disposable task and record whether its completion
 time precedes the laptop's reconnect time.
 
+## Separate repository checkpoints
+
+The S10B containers and the offline report have separate branches. A branch
+saves files without changing the `main` branch that Flux watches. The
+supervised drill still needs the operator; no login or live action occurred.
+
+Optional exercise: run `git diff --stat origin/main...origin/s10b-portable-admin`
+to see what the S10B branch adds before starting the drill.
+
 ## Entry template
 
 ```markdown
