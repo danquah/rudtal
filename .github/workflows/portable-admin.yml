@@ -19,5 +19,9 @@ jobs:
     runs-on: ${{ matrix.runner }}
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+      - run: node scripts/generate-report.mjs --check
       - run: tests/test_portable_admin.sh
-      - run: bash -n scripts/install-tools scripts/rudtal tests/test_portable_admin.sh
+      - run: |
+          for script in scripts/install-tools scripts/rudtal containers/admin/shell.sh tests/test_portable_admin.sh; do
+            bash -n "$script" || exit
+          done

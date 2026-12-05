@@ -65,7 +65,9 @@ checksums](https://get.helm.sh/), [SOPS release](https://github.com/getsops/sops
 
 ## Routine Kubernetes access
 
-Use the approved routine endpoint from a workstation connected to Tailscale:
+S08C closed on 2026-11-01. Use the dedicated ProxyGroup for routine access.
+Keep the in-process Operator proxy as a secondary path through S10B. Keep the
+existing `canary` name to avoid replacing the device and certificate:
 
 ```sh
 ./scripts/rudtal routine-access --hostname rudtal-k8s-api-canary
@@ -136,21 +138,285 @@ manifest or account/network prerequisite, and rerun the smallest command.
 
 ## Exact supervised S10B checklist
 
-1. Use a second trusted machine or clean OS account without Rudtal state; clone
-   with separately configured Git authentication.
-2. Run `doctor --offline`, `tools`, then `doctor`; record prerequisite gaps.
-3. Sign in to Tailscale normally. Use the observed S08C proxy hostname with
-   `routine-access`; record `/readyz`, allowed Nodes and denied Secrets.
-4. Retrieve a separately stored scoped `os:reader` client, run
-   `scoped-talos check`, then remove it with `clean`. Do not assume a port-50000
-   network path exists.
-5. In the 1Password UI create/verify the dedicated concealed age item. Set the
-   local reference, run `recover-admin --confirm-recover-admin`, inspect only
-   non-secret health output, and never apply a machine config.
-6. Exercise the documented protected-file fallback only if command integration
-   fails; remove it immediately on a temporary account.
-7. Run `clean`, sign out of Tailscale and 1Password, and prove access now fails.
-   Record timings, recovery and denied-path evidence in the handoff.
+**Not executed.** Both halves below, including same-session deletion and denied
+checks, must succeed before S10B can close. The approved order is **S10A → S10B
+→ S09 → S11**. No reset, apply, bootstrap, issuance without authorization, or
+other cluster mutation belongs in this drill.
 
-The operator-selected order is S10A implementation, S10B supervised recovery
-drill, S09 destructive rebuild using this tested workflow, then S11 curation.
+### 1. Establish the environment and trust boundary
+
+Use the Hetzner Ubuntu host for **routine Tailscale/Kubernetes RBAC only** and a
+fresh Docker container on the trusted local LAN host for **scoped Talos and
+1Password/SOPS recovery only**. There is no spare clean laptop. This demonstrates
+independence from existing workstation tool/config state, not independent
+hardware, protection from a compromised host, or remote Talos reachability.
+Docker/root administrators on either host remain trusted.
+
+Both hosts need Docker Engine/Desktop and Docker Compose v2; no other global
+admin-tool installations are needed. Obtain the reviewed repository assets on
+each host using existing approved Git access. Select an approved full commit
+SHA published on `main` that contains this runbook. On each host, use a
+separate checkout at that SHA for the build. Confirm `git rev-parse HEAD`
+matches before building.
+
+The host checkout supplies only `containers/admin/` as image build input. It is
+not mounted into the shell. The images use pinned upstream multiarch digests;
+repository tool pins remain solely in `tools/manifest.tsv` and are installed
+inside each fresh shell. The routine image has Tailscale CLI but no `op`; only
+the recovery image has `op`.
+`doctor` reporting `op` unavailable remotely or Tailscale unavailable locally is
+intentional profile separation, not a reason to install either on the host.
+
+Compose uses project `rudtal-s10b`. Admin shells run as uid/gid 1000, read-only
+root filesystems, dropped capabilities and no-new-privileges. `/work` and
+`/home/admin` are private tmpfs; `/tmp` is also tmpfs. There are no host source,
+credential, Docker-socket or host-network mounts, published ports, or broad
+privileged mode. Shell history is disabled. Tmpfs **can swap**: trust host
+swap/storage protections, prohibit snapshots and terminal/session recording of
+credentials, and never enable tracing or log secret-bearing commands/output.
+
+### 2. Remote routine half: build, explicitly log in, then open a fresh shell
+
+On the Hetzner host, from its repository root:
+
+```sh
+docker compose -f containers/admin/compose.yaml --profile routine build routine
+docker compose -f containers/admin/compose.yaml --profile routine up -d tailscale
+docker compose -f containers/admin/compose.yaml --profile routine exec tailscale \
+  tailscale up --hostname=rudtal-s10b-routine
+docker compose -f containers/admin/compose.yaml --profile routine run --rm routine
+```
+
+The first command builds the routine image; the second starts an unauthenticated
+sidecar. The **operator** must complete the third command's browser login as an
+authorized tailnet user. This creates a temporary user-owned node, not a tagged
+Operator identity. Never supply an auth key, Operator OAuth secret, automatic
+login environment, 1Password session, age identity or administrator credential
+on this server. If login/approval fails, resolve that operator gate; do not
+substitute another identity.
+
+The sidecar runs `tailscaled` directly with memory-only state, a LocalAPI socket
+volume and TUN device, only NET_ADMIN/NET_RAW capabilities, and no Docker logs.
+The routine shell shares its network namespace and mounts its socket read-only.
+An explicit `100.100.100.100` resolver gives the shell MagicDNS without replacing
+the sidecar's initial public DNS. A read-only socket mount is not an authorization
+boundary against the trusted admin shell; keep the sidecar limited to this drill.
+
+Inside the shell, independently clone `main` and check out the approved SHA.
+Do not run the drill at a moving branch tip:
+
+```sh
+RUDTAL_DRILL_REV='<approved-full-main-commit-sha>'
+git -c credential.helper= clone --single-branch --branch main \
+  'https://github.com/danquah/rudtal.git' /work/rudtal || exit 1
+cd /work/rudtal || exit 1
+git merge-base --is-ancestor "$RUDTAL_DRILL_REV" origin/main || exit 1
+git switch --detach "$RUDTAL_DRILL_REV" || exit 1
+git rev-parse HEAD
+./scripts/rudtal doctor --offline
+./scripts/rudtal tools
+./scripts/rudtal doctor
+./scripts/rudtal routine-access --hostname rudtal-k8s-api-canary
+```
+
+Record the printed commit SHA. Both clones and both host checkouts must use
+the approved revision. Stop if any SHA differs. Use the existing approved Git credential
+through Git's interactive prompt. Do not embed a PAT/password in URL,
+environment, Compose, image, history, or a new credential helper; do not silently
+create a new credential. A Git authentication failure is a prerequisite gap,
+not permission to copy host credentials. The shell PATH starts with
+`/work/rudtal/.tools/bin`; the worktree, installed tools and all local state
+disappear with container removal.
+
+`doctor --offline` establishes the fresh worktree/tool baseline, `tools` verifies
+and installs manifest-pinned binaries, and `doctor` reports prerequisites without
+signing in. Success at the Kubernetes layer is `/readyz`, allowed Nodes, and
+denied Secrets, using only `state/routine/kubeconfig`. Preserve non-secret
+timings/results. Keep `tailscale-operator` as the secondary endpoint; do not
+rename either existing endpoint or treat Kubernetes success as Talos evidence.
+
+### 3. Remote same-session removal and identity cleanup
+
+Before leaving that shell:
+
+```sh
+./scripts/rudtal clean --dry-run
+./scripts/rudtal clean
+./.tools/bin/kubectl --kubeconfig state/routine/kubeconfig get nodes
+exit
+```
+
+The final request must fail because the explicit file is missing; never omit
+`--kubeconfig` or allow a default HOME config. Stop if it unexpectedly succeeds.
+Do not rerun `routine-access` for this negative check: it creates a new config.
+Then on the host:
+
+```sh
+docker compose -f containers/admin/compose.yaml --profile routine exec tailscale tailscale logout
+docker compose -f containers/admin/compose.yaml --profile routine exec tailscale tailscale status
+docker compose -f containers/admin/compose.yaml --profile routine down --volumes
+```
+
+Confirm the sidecar is logged out and remove the temporary node in the Tailscale
+admin UI if retained. File deletion, logout and node removal are separate checks.
+If interrupted, perform logout/node removal and `down --volumes` before retrying
+with a fresh shell. `run --rm` alone does not sign out or revoke external identity.
+
+### 4. Local recovery half: fresh shell and manual account authorization
+
+On the trusted LAN host, from its host checkout:
+
+```sh
+docker compose -f containers/admin/compose.yaml --profile recovery build recovery
+docker compose -f containers/admin/compose.yaml --profile recovery run --rm recovery
+```
+
+This image has `op`, ordinary bridge/LAN egress and **no Tailscale**. It receives
+neither host 1Password biometric integration nor host configs. Inside it, repeat
+the independent HTTPS clone and the three `doctor`/`tools` commands from step 2,
+in `/work/rudtal`, with the same prompt-only Git policy. If the Docker network
+cannot reach the approved LAN endpoint, fix that network prerequisite; do not
+claim remote Talos access or add a recovery identity to Hetzner.
+
+Before entering any 1Password credentials, test TCP reachability inside that
+shell. This opens and closes a socket only; it does not authenticate, bypass TLS
+or change Talos/Kubernetes state:
+
+```sh
+timeout 5 bash -c 'exec 3<>/dev/tcp/192.168.1.121/50000' && \
+  timeout 5 bash -c 'exec 3<>/dev/tcp/192.168.1.121/6443' && \
+  printf 'Both LAN API ports are reachable\n'
+```
+
+Both connections must succeed and print the confirmation. If the host can
+connect but Docker cannot, check **all** Docker bridge subnets, not just the
+bridge used by this container:
+
+```sh
+docker network ls
+docker network inspect NETWORK_NAME --format '{{json .IPAM.Config}}'
+```
+
+Inspect each bridge's subnet for overlap with the physical LAN. In this drill,
+an unrelated gallery edge network had `192.168.0.0/20`, which includes the Talos
+LAN `192.168.1.0/24`. Readdressing that network in its owning Compose file,
+with operator approval, restored both API connections. Changing only the
+recovery container's bridge could not remove the competing route. Do not prune
+unrelated networks or alter their projects without approval.
+
+On macOS, also check **System Settings → Privacy & Security → Local Network →
+Docker Desktop**, as required by [Docker's permission guidance](https://docs.docker.com/desktop/setup/install/mac-permission-requirements/#local-network-permission).
+The permission can be revoked after the drill. Docker says it applies
+immediately; do not assume a restart is necessary or sufficient. Any restart
+must be coordinated because it interrupts unrelated containers, which may not
+restart automatically. Do not switch to host networking, mount host credentials
+or disable certificate verification to bypass this gate.
+
+Create/verify the dedicated concealed age-identity item **in the 1Password UI
+only**, following [the recovery design](../../ONEPASSWORD_RECOVERY.md#1password-item).
+The reader talosconfig belongs in a **separate** item. Then explicitly authorize
+manual headless login in the local shell:
+
+```sh
+op account add
+eval "$(op signin)"
+```
+
+Enter account details, Secret Key and password only into the interactive prompts.
+This is separate from the host's biometric app session. Manual login can expose
+the **full personal account** to processes under this container user; trust the
+image, Docker host and all running processes before proceeding. Session/config
+material stays in shell/tmpfs, not a host mount; never print or export a session
+token manually. If this trust is unacceptable, stop at the operator gate rather
+than substitute a service account or remote recovery identity.
+
+### 5. Prove scoped Talos, then explicit break-glass recovery
+
+Retrieve the existing unexpired reader directly into a protected file:
+
+```sh
+umask 077
+install -d -m 0700 state/scoped
+op read --out-file state/scoped/talosconfig-reader --file-mode 0600 \
+  'op://<vault>/<reader-item>/<field>'
+./scripts/rudtal scoped-talos check --config state/scoped/talosconfig-reader
+./.tools/bin/talosctl --talosconfig state/scoped/talosconfig-reader \
+  --endpoints 192.168.1.121 --nodes 192.168.1.121 version
+```
+
+Supply the reference locally, never its real value in tracked docs. Success means
+unexpired `os:reader` metadata **and live client/server version** over LAN; metadata
+alone is not reachability. If no reader exists, stop for supervised authorized
+issuance using [the scoped-client procedure](talosctl-authentication.md), then
+store it in its own 1Password UI item. Do not silently issue new credentials.
+
+Now exercise the distinct administrator-recovery layer:
+
+```sh
+export RUDTAL_AGE_OP_REF='op://<vault>/<age-item>/age-identity'
+./scripts/rudtal recover-admin --confirm-recover-admin
+./.tools/bin/kubectl --kubeconfig state/recovery/kubeconfig get --raw=/readyz
+./.tools/bin/kubectl --kubeconfig state/recovery/kubeconfig get nodes
+./.tools/bin/kubectl --kubeconfig state/recovery/kubeconfig -n kube-system \
+  get daemonset/cilium deployment/cilium-operator
+./.tools/bin/flux --kubeconfig state/recovery/kubeconfig get kustomizations -A
+./.tools/bin/flux --kubeconfig state/recovery/kubeconfig get helmreleases -A
+./.tools/bin/kubectl --kubeconfig state/recovery/kubeconfig -n tailscale get pods
+```
+
+The explicit flag authorizes decrypt-test, public-recipient comparison,
+render/validation, Talos client reconstruction and fresh kubeconfig retrieval,
+not a reset/apply/bootstrap. Success is fresh recovered `/readyz` plus read-only
+Nodes/Cilium/Flux/Tailscale inventory; inspect only non-secret output and use
+explicit recovered configs. Do not display `op read` or decrypted files.
+Only if command integration fails, exercise the
+[protected-file fallback](../../ONEPASSWORD_RECOVERY.md#file-based-fallback);
+remove its temporary file immediately and restore the command method. Account,
+LAN or cluster failures are not reasons to use that fallback.
+
+### 6. Local same-session deletion, negative checks, and acceptance record
+
+Before exiting, while the tools still exist:
+
+```sh
+./scripts/rudtal clean --dry-run
+./scripts/rudtal clean
+./scripts/rudtal scoped-talos check --config state/scoped/talosconfig-reader
+./.tools/bin/talosctl --talosconfig state/recovery/rendered/rudtal-cp-1/talosconfig \
+  --endpoints 192.168.1.121 --nodes 192.168.1.121 version
+./.tools/bin/kubectl --kubeconfig state/recovery/kubeconfig get --raw=/readyz
+op signout
+scripts/age-key-from-1password.sh | ./.tools/bin/age-keygen -y
+unset RUDTAL_AGE_OP_REF SOPS_AGE_KEY_CMD SOPS_AGE_KEY_FILE SOPS_AGE_KEY
+exit
+```
+
+Run and record the negative checks individually: missing explicit reader,
+administrator and Kubernetes files must be refused, without HOME fallback. After
+`op signout`, the helper must fail to retrieve an identity (no file-based source
+may remain); do not print its output or treat a pipeline exit code alone as
+proof of the upstream error. Deleting credentials is **not certificate
+revocation**; Talos client expiry/CA-rotation policy still applies. Signout ends
+the 1Password session, separately from file deletion.
+
+Finally, on the local host:
+
+```sh
+docker compose -f containers/admin/compose.yaml --profile recovery down --volumes
+```
+
+Acceptance requires both fresh environments, prompt-only Git access, pinned
+tools, routine allowed/denied evidence, local live reader evidence, recovered
+readiness/read-only inventory, conditional fallback outcome (or “not needed”),
+cleanup and denied-path evidence, timings and prerequisite gaps. Record only
+non-secret observations. Both halves remain operator gates; implementing this
+environment or building images does not execute S10B.
+
+### Primary references
+
+Checked **2026-11-01**: [Tailscale Docker](https://tailscale.com/kb/1282/docker)
+for container networking/authentication; [1Password manual
+sign-in](https://developer.1password.com/docs/cli/sign-in-manually/) for `op account
+add`, `eval "$(op signin)"`, session handling and the manual-login security
+warning. The Compose implementation deliberately uses operator login, not the
+upstream automatic auth-key examples.

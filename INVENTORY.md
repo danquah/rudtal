@@ -49,6 +49,18 @@ JetKVM virtual-media device as `/dev/sr0`.
 The operator explicitly approved erasing `/dev/nvme0n1`; it was installed with
 Talos and the physical installer media was removed after reboot.
 
+On 2026-11-24, `rudtal-worker-2` reported `wakeOnLAN: [magic]` on `enp3s0`.
+This identifies the NIC setting, not proof of wake after shutdown.
+
+## JetKVM units
+
+| Unit | Observed LAN address | Evidence | Wired MAC | Attached node |
+|---|---|---|---|---|
+| First | `192.168.1.17` | Later SSH check matched the saved host key | Unverified | Unverified |
+| Second | `192.168.1.34` | JetKVM page responded on 2026-11-24 | Unverified | Unverified |
+
+DHCP reservations are unverified. Check the device display if an address changes.
+
 ## Access and recovery
 
 - [x] JetKVM is available for firmware, console and boot troubleshooting.

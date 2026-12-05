@@ -1,0 +1,4 @@
+# Never send accidental credentials or environment files to the image builder.
+**
+!Dockerfile
+!shell.sh

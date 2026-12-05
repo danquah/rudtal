@@ -8,10 +8,10 @@ Connect to Tailscale, then open [OpenHands Agent Canvas](https://rudtal-agent-ca
 or [T3 Code](https://rudtal-t3code.snares-tortoise.ts.net/). Use JetKVM only
 for administration or first-time credential retrieval.
 
-| App | Worker | Talos path | Kubernetes claim | Private HTTPS name |
-| --- | --- | --- | --- | --- |
+| App                             | Worker            | Talos path              | Kubernetes claim                 | Private HTTPS name    |
+| ------------------------------- | ----------------- | ----------------------- | -------------------------------- | --------------------- |
 | OpenHands Agent Canvas `1.46.0` | `rudtal-worker-1` | `/var/mnt/agent-canvas` | `agent-canvas/agent-canvas-data` | `rudtal-agent-canvas` |
-| T3 Code `0.1.13` | `rudtal-worker-2` | `/var/mnt/t3code` | `t3code/t3code-data` | `rudtal-t3code` |
+| T3 Code `0.1.13`                | `rudtal-worker-2` | `/var/mnt/t3code`       | `t3code/t3code-data`             | `rudtal-t3code`       |
 
 The Canvas chart comes from the OpenHands release commit. T3 Code uses the
 [Wodby image](https://github.com/wodby/t3code/tree/0-r10), pinned by registry
@@ -46,8 +46,8 @@ HTTPS_PROXY=socks5://127.0.0.1:11080 NO_PROXY= no_proxy= \
 ```
 
 The recovered Talos client previously authenticated over this path and was
-removed after use. Check worker identity before any patch. Use the same proxy
-and control-plane endpoint for all Talos checks and patches.
+removed after use. Use an approved client and check worker identity and disk
+before any patch. Use the same proxy and endpoint for all Talos checks and patches.
 
 For Kubernetes, add `--server=https://127.0.0.1:16443` and
 `--tls-server-name=192.168.1.121` to commands that use `state/kubeconfig`.
@@ -212,19 +212,27 @@ forward router ports. Before adding provider credentials, verify:
   endpoint. Remove that app's ingress entry if any check fails.
 
 Canvas generates an API key on its volume; the manifest disables injecting
-it into HTML. Use the LAN admin client, or add the
-[JetKVM Kubernetes flags](#remote-admin-through-jetkvm) to both commands below.
-On a trusted Mac without clipboard sharing, copy the Canvas key directly
-from the Pod to the clipboard:
+it into HTML. Use the LAN admin client or add the
+[JetKVM Kubernetes flags](#remote-admin-through-jetkvm). On a trusted Mac
+without clipboard sharing, copy the key directly from the Pod to the clipboard:
 
 ```sh
 ./.tools/bin/kubectl --kubeconfig state/kubeconfig -n agent-canvas exec statefulset/agent-canvas -- \
   cat /home/openhands/.openhands/agent-canvas/api-key.txt | pbcopy
 ```
 
-Paste it into Canvas. Clear the clipboard after use. Use a local trusted
-terminal, not an agent transcript. To pair T3 Code, separately issue a short
-one-time link in that terminal:
+Use a trusted local terminal, not an agent transcript.
+
+Paste it into Canvas. Clear the clipboard after use.
+
+## 4. Get started with T3 Code
+
+Connect to Tailscale and open [T3 Code](https://rudtal-t3code.snares-tortoise.ts.net/).
+If the browser is not paired, run this from the repo in a trusted local
+terminal with the LAN Kubernetes admin client. Off the LAN, open the
+[JetKVM tunnel](#remote-admin-through-jetkvm) and add its two Kubernetes
+flags before `exec`. The routine Tailscale Kubernetes client cannot run
+this command.
 
 ```sh
 T3_URL=https://rudtal-t3code.snares-tortoise.ts.net
@@ -232,12 +240,30 @@ T3_URL=https://rudtal-t3code.snares-tortoise.ts.net
   t3 auth pairing create --base-url "$T3_URL"
 ```
 
-Treat the link as a password and redeem it immediately. Provider login happens
-in the paired app, not in Git or on the travel client for a local environment.
-Use a disposable repo for the first test. Start a task that records an artifact
-and finish time, disconnect the laptop, then reconnect. Verify it finished
-before reconnecting. Separately replace each app Pod and check that history
-and workspaces remain; pod replacement can interrupt a running turn.
+`kubectl exec` runs `t3` inside the existing Pod. This issues one app
+pairing link; it does not change the Deployment. Open the link immediately
+in the browser you want to pair. Treat it as a password. If it expires,
+issue a new one. To revoke a paired device, use **Settings → Sharing & access**.
+
+In **Settings → Providers**, select the Rudtal environment and connect
+Codex with ChatGPT. Review the pinned Wodby image before signing in. If
+the browser stops on a `localhost` redirect, paste the full redirect URL
+into the T3 Code sign-in panel only. See the
+[Codex guide for v0.1.13](https://github.com/pingdotgg/t3code/blob/v0.1.13/docs/user/providers-codex.md).
+
+Start a **New thread → No project** with Codex in **Supervised** mode. Ask
+for `smoke.txt` with the current UTC time. This uses a scratch folder on
+`rudtal-worker-2`, not a folder on your laptop. If Codex reports a sandbox
+error, stop and diagnose it; do not switch to **Full access** to bypass it.
+When you add a real project, clone a disposable repo over HTTPS into
+`/data/projects` first. The local volume has no backup.
+
+After the first turn succeeds, try a second one. Ask it to wait 30 seconds,
+then write a new file with the UTC finish time. Approve any needed action
+before disconnecting the laptop. Reconnect after a minute and check that
+the file's timestamp is earlier than your reconnect time. This tests client
+disconnect, not Pod replacement. Test persistence separately when no turn
+is running.
 
 ## Rollback and deferred backup
 

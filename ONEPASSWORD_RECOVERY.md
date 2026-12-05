@@ -65,8 +65,8 @@ set -eu
 exec op read "$RUDTAL_AGE_OP_REF"
 ```
 
-The second machine supplies the reference locally, without displaying the
-identity:
+Supply the reference in the fresh local recovery container without displaying
+the identity:
 
 ```sh
 export RUDTAL_AGE_OP_REF='op://<vault>/<item>/age-identity'
@@ -79,56 +79,35 @@ for comparison, decrypt-tests to `/dev/null`, and writes only protected ignored
 recovery state. The reference is a location, not an identity; scripts must not
 echo it, capture helper output in tracing, or put it in tracked files.
 
-## Second-machine acceptance test
+## S10B acceptance
 
-Use a trusted machine or a clean OS account with no Rudtal age key already
-installed:
-
-1. Install Git, SOPS, age, the 1Password CLI and the pinned Talos client. Arrange
-   access to the private Git remote separately; possession of the age identity
-   does not grant repository access.
-2. Sign in to 1Password using the normal interactive or desktop-integrated flow.
-3. Clone the private repository and confirm the encrypted file reports as
-   encrypted with `sops filestatus talos/secrets.sops.yaml`.
-4. Set `RUDTAL_AGE_OP_REF` and `SOPS_AGE_KEY_CMD` as shown above.
-5. Derive only the public recipient and compare it with `.sops.yaml`:
-
-   ```sh
-   scripts/age-key-from-1password.sh | age-keygen -y
-   ```
-
-6. Prove decryption without displaying plaintext:
-
-   ```sh
-   sops --decrypt --output /dev/null talos/secrets.sops.yaml
-   ```
-
-7. Run the repository secret validation, render the control-plane configuration
-   into ignored storage, and validate it. Do not apply it to a node.
-8. Sign out of 1Password or remove access to the item and verify that the same
-   decryption command fails when no file-based age identity is present.
-
-The test is complete only when success and denied-access behavior are both
-observed and recorded without exposing the private identity or decrypted Talos
-data.
+Use the [supervised S10B checklist](docs/runbooks/portable-administration.md#exact-supervised-s10b-checklist).
+Use a fresh local LAN container for recovery and a separate routine-only
+container on Hetzner. Never use 1Password or age on Hetzner. The local half
+proves scoped Talos access, administrator recovery, and cleanup with negative
+checks. No apply, reset, or bootstrap.
 
 ## File-based fallback
 
-When `SOPS_AGE_KEY_CMD` cannot be used, restore the identity directly to its
-protected file without printing it:
+Use this only in the local recovery container if `SOPS_AGE_KEY_CMD` fails.
+It proves decryption separately; `recover-admin` does not accept this file.
+Do not use it for failed account authorization or LAN reachability.
 
 ```sh
-install -d -m 700 "$HOME/.config/sops/age"
-op read --out-file "$HOME/.config/sops/age/rudtal.txt" --file-mode 0600 \
+umask 077
+install -d -m 0700 /work/rudtal/state/recovery
+op read --out-file /work/rudtal/state/recovery/age-identity --file-mode 0600 \
   'op://<vault>/<item>/age-identity'
-export SOPS_AGE_KEY_FILE="$HOME/.config/sops/age/rudtal.txt"
-sops --decrypt --output /dev/null talos/secrets.sops.yaml
+unset SOPS_AGE_KEY_CMD SOPS_AGE_KEY
+export SOPS_AGE_KEY_FILE=/work/rudtal/state/recovery/age-identity
+./.tools/bin/sops --decrypt --output /dev/null talos/secrets.sops.yaml
+rm -f /work/rudtal/state/recovery/age-identity
+unset SOPS_AGE_KEY_FILE
+export SOPS_AGE_KEY_CMD=scripts/age-key-from-1password.sh
 ```
 
-If this is a temporary recovery machine, remove the restored file after the test.
-If it is a new trusted administration machine, retain it only with full-disk
-encryption and normal user-account protections. In either case, never commit it or
-copy it into the repository.
+Remove the file even if decryption fails. Restore command integration before
+continuing the drill. Do not store the file in the host home directory.
 
 ## Rotation and loss scenarios
 

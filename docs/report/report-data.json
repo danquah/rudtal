@@ -1,0 +1,533 @@
+{
+  "schemaVersion": 1,
+  "snapshot": {
+    "reviewedDate": "2026-12-05",
+    "summary": "A reviewed repository snapshot of a three-node Talos and Kubernetes learning lab; it describes declared architecture and safe operating paths, not live health.",
+    "source": {
+      "path": "STATUS.md",
+      "anchor": "current-checkpoint"
+    }
+  },
+  "topology": {
+    "facts": [
+      {
+        "label": "Physical footprint",
+        "value": "3 physical nodes",
+        "source": {
+          "path": "INVENTORY.md",
+          "anchor": "machines"
+        }
+      },
+      {
+        "label": "Scheduling shape",
+        "value": "1 schedulable control plane + 2 workers",
+        "source": {
+          "path": "SESSION_PLAN.md",
+          "anchor": "s03-bootstrap-and-verify-the-single-node-cluster"
+        }
+      },
+      {
+        "label": "Availability boundary",
+        "value": "1 etcd member; singleton control-plane risk",
+        "source": {
+          "path": "clusters/rudtal/README.md",
+          "anchor": "ownership-boundary"
+        }
+      },
+      {
+        "label": "Public exposure",
+        "value": "Private HTTPS on the tailnet; no Funnel declared",
+        "source": {
+          "path": "STATUS.md",
+          "anchor": "private-app-urls-active"
+        }
+      }
+    ]
+  },
+  "flows": [
+    {
+      "id": "routine-kubernetes-request",
+      "title": "Routine Kubernetes request",
+      "summary": "A trusted workstation reaches the Kubernetes API through the Tailscale identity and API proxy; Kubernetes RBAC still decides the allowed verbs.",
+      "source": {
+        "path": "S08_TAILSCALE_RUNBOOK.md",
+        "anchor": "architecture"
+      },
+      "nodes": [
+        { "id": "laptop", "label": "Trusted laptop", "kind": "boundary" },
+        { "id": "identity", "label": "Tailscale identity", "kind": "trust" },
+        { "id": "proxy", "label": "API proxy / ProxyGroup", "kind": "service" },
+        { "id": "api", "label": "Kubernetes API", "kind": "control" },
+        { "id": "rbac", "label": "Kubernetes RBAC", "kind": "policy" }
+      ],
+      "relationships": [
+        { "from": "laptop", "to": "identity", "label": "trusted session" },
+        { "from": "identity", "to": "proxy", "label": "HTTPS" },
+        { "from": "proxy", "to": "api", "label": "authenticated request" },
+        { "from": "api", "to": "rbac", "label": "authorize verbs" }
+      ]
+    },
+    {
+      "id": "gitops-reconciliation",
+      "title": "GitOps reconciliation",
+      "summary": "Git main feeds Flux source and ordered Kustomizations; Talos machine configuration remains outside Flux ownership.",
+      "source": {
+        "path": "clusters/rudtal/README.md",
+        "anchor": "reconciliation-and-ordering"
+      },
+      "nodes": [
+        { "id": "git", "label": "Git main", "kind": "boundary" },
+        { "id": "flux", "label": "Flux source", "kind": "controller" },
+        { "id": "controllers", "label": "Controller Kustomization", "kind": "controller" },
+        { "id": "configs", "label": "Config Kustomization", "kind": "controller" },
+        { "id": "apps", "label": "Apps Kustomization", "kind": "controller" },
+        { "id": "addons", "label": "Cilium / Tailscale / apps", "kind": "service" },
+        { "id": "talos-outside", "label": "Talos config outside Flux", "kind": "boundary" }
+      ],
+      "relationships": [
+        { "from": "git", "to": "flux", "label": "source" },
+        { "from": "flux", "to": "controllers", "label": "reconcile" },
+        { "from": "controllers", "to": "configs", "label": "dependsOn" },
+        { "from": "configs", "to": "apps", "label": "dependsOn" },
+        { "from": "apps", "to": "addons", "label": "declare" },
+        { "from": "talos-outside", "to": "flux", "label": "not owned" }
+      ]
+    },
+    {
+      "id": "recovery-out-of-band",
+      "title": "Recovery and out-of-band control",
+      "summary": "JetKVM provides the firmware and console path; repository inputs plus the external age identity can render Talos recovery credentials. This is break glass, not routine Tailscale access.",
+      "source": {
+        "path": "docs/runbooks/portable-administration.md",
+        "anchor": "break-glass-recovery"
+      },
+      "nodes": [
+        { "id": "jetkvm", "label": "JetKVM", "kind": "boundary" },
+        { "id": "boot", "label": "Firmware / console / boot", "kind": "control" },
+        { "id": "git-inputs", "label": "Encrypted Git inputs", "kind": "trust" },
+        { "id": "onepassword", "label": "1Password age identity", "kind": "trust" },
+        { "id": "sops", "label": "SOPS render", "kind": "controller" },
+        { "id": "talos-api", "label": "Talos API", "kind": "control" }
+      ],
+      "relationships": [
+        { "from": "jetkvm", "to": "boot", "label": "console control" },
+        { "from": "git-inputs", "to": "sops", "label": "encrypted source" },
+        { "from": "onepassword", "to": "sops", "label": "age identity" },
+        { "from": "sops", "to": "talos-api", "label": "recovery credential" }
+      ]
+    }
+  ],
+  "nodes": [
+    {
+      "id": "rudtal-cp-1",
+      "role": "Schedulable control plane",
+      "responsibility": "etcd, Kubernetes API, and workloads",
+      "source": {
+        "path": "INVENTORY.md",
+        "anchor": "machines"
+      }
+    },
+    {
+      "id": "rudtal-worker-1",
+      "role": "Worker",
+      "responsibility": "Workloads, Cilium, and proxy placement",
+      "source": {
+        "path": "INVENTORY.md",
+        "anchor": "machines"
+      }
+    },
+    {
+      "id": "rudtal-worker-2",
+      "role": "Worker",
+      "responsibility": "Workloads, Cilium, and proxy placement",
+      "source": {
+        "path": "INVENTORY.md",
+        "anchor": "machines"
+      }
+    }
+  ],
+  "features": [
+    {
+      "id": "physical-minis",
+      "name": "Three mini PCs",
+      "layer": "Physical / recovery",
+      "state": "active",
+      "summary": "Three individually inventoried GMKtec nodes provide the disposable bare-metal lab.",
+      "ownedBy": "operator",
+      "source": { "path": "INVENTORY.md", "anchor": "machines" }
+    },
+    {
+      "id": "jetkvm",
+      "name": "JetKVM console path",
+      "layer": "Physical / recovery",
+      "state": "active",
+      "summary": "JetKVM is the separate firmware, console, and virtual-media recovery path; it is not a Kubernetes workload.",
+      "ownedBy": "external service",
+      "source": { "path": "INVENTORY.md", "anchor": "access-and-recovery" }
+    },
+    {
+      "id": "talos",
+      "name": "Talos operating system",
+      "layer": "Operating system / control plane",
+      "state": "active",
+      "summary": "Talos owns the operating system, kubelet, machine API, control-plane services, and initial cluster identity.",
+      "ownedBy": "Talos config",
+      "source": { "path": "SECURITY.md", "anchor": "configuration-ownership" }
+    },
+    {
+      "id": "singleton-etcd",
+      "name": "Singleton etcd and control plane",
+      "layer": "Operating system / control plane",
+      "state": "observing",
+      "summary": "One schedulable control plane and one etcd member are deliberate lab tradeoffs, not high availability.",
+      "ownedBy": "Talos config",
+      "source": { "path": "clusters/rudtal/README.md", "anchor": "ownership-boundary" }
+    },
+    {
+      "id": "kubernetes",
+      "name": "Kubernetes workload layer",
+      "layer": "Kubernetes networking",
+      "state": "active",
+      "summary": "Kubernetes schedules workloads and exposes the API that the access paths authorize.",
+      "ownedBy": "Talos config",
+      "source": { "path": "clusters/rudtal/README.md", "anchor": "ownership-boundary" }
+    },
+    {
+      "id": "cilium",
+      "name": "Cilium networking",
+      "layer": "Kubernetes networking",
+      "state": "active",
+      "summary": "Cilium uses Kubernetes IPAM and VXLAN tunneling while the Talos-generated kube-proxy remains enabled.",
+      "ownedBy": "Flux",
+      "source": { "path": "infrastructure/controllers/cilium/values.yaml" }
+    },
+    {
+      "id": "flux",
+      "name": "Flux desired state",
+      "layer": "Desired state",
+      "state": "active",
+      "summary": "Flux reconciles ordered controller, configuration, and application Kustomizations from Git.",
+      "ownedBy": "Flux",
+      "source": { "path": "clusters/rudtal/README.md", "anchor": "reconciliation-and-ordering" }
+    },
+    {
+      "id": "tailscale-operator",
+      "name": "Tailscale Operator",
+      "layer": "Remote access / authorization",
+      "state": "active",
+      "summary": "The pinned Operator manages the dedicated routine API proxy and retains its in-process proxy as a secondary endpoint through S10B.",
+      "ownedBy": "Flux",
+      "source": { "path": "infrastructure/controllers/tailscale/helm-release.yaml" }
+    },
+    {
+      "id": "proxygroup-canary",
+      "name": "Two-replica routine API ProxyGroup",
+      "layer": "Remote access / authorization",
+      "state": "active",
+      "summary": "Selected for routine access at S08C closeout on 2026-11-01; its existing canary name is retained. Two replicas do not remove the singleton API or etcd risk.",
+      "ownedBy": "Flux",
+      "source": { "path": "infrastructure/configs/tailscale/proxy-group.yaml" }
+    },
+    {
+      "id": "kubernetes-rbac",
+      "name": "Routine Kubernetes RBAC",
+      "layer": "Remote access / authorization",
+      "state": "active",
+      "summary": "The routine reader group is limited to inventory and Flux status and cannot read Secrets or mutate workloads.",
+      "ownedBy": "Flux",
+      "source": { "path": "infrastructure/configs/tailscale/rbac.yaml" }
+    },
+    {
+      "id": "agent-apps",
+      "name": "OpenHands Agent Canvas and T3 Code",
+      "layer": "Application workloads",
+      "state": "active",
+      "summary": "Each app runs on its assigned worker with a retained local claim and private Tailscale HTTPS. Onboarding and the laptop disconnect test are separate.",
+      "ownedBy": "Flux",
+      "source": { "path": "docs/runbooks/agent-apps.md" }
+    },
+    {
+      "id": "denmark-exit-node",
+      "name": "Danish Tailscale exit node",
+      "layer": "Remote access / authorization",
+      "state": "active",
+      "summary": "The exit-only Connector advertises default routes, not LAN subnets. Client traffic uses it only when selected.",
+      "ownedBy": "Flux",
+      "source": { "path": "S08_TAILSCALE_RUNBOOK.md", "anchor": "danish-exit-node" }
+    },
+    {
+      "id": "portable-tools",
+      "name": "Repository-local tools",
+      "layer": "Credentials / recovery",
+      "state": "active",
+      "summary": "Pinned clients install beneath the repository and keep workflow state in ignored protected directories.",
+      "ownedBy": "operator",
+      "source": { "path": "docs/runbooks/portable-administration.md", "anchor": "first-use-from-a-fresh-clone" }
+    },
+    {
+      "id": "scoped-talos",
+      "name": "Scoped Talos clients",
+      "layer": "Credentials / recovery",
+      "state": "active",
+      "summary": "Short-lived reader or operator clients separate Talos machine authorization from Kubernetes RBAC.",
+      "ownedBy": "operator",
+      "source": { "path": "docs/runbooks/talosctl-authentication.md", "anchor": "the-three-rudtal-access-paths" }
+    },
+    {
+      "id": "sops-age",
+      "name": "SOPS / age / 1Password break glass",
+      "layer": "Credentials / recovery",
+      "state": "active",
+      "summary": "The external age identity is reserved for recovery and never becomes a Flux runtime credential.",
+      "ownedBy": "operator",
+      "source": { "path": "SECURITY.md", "anchor": "1password-recovery-boundary" }
+    },
+    {
+      "id": "jetkvm-admin-relay",
+      "name": "Temporary JetKVM admin relay",
+      "layer": "Remote access / authorization",
+      "state": "active",
+      "summary": "An approved JetKVM SSH session can forward the machine and Kubernetes APIs temporarily. Each API still requires its own client credentials.",
+      "ownedBy": "operator",
+      "source": { "path": "docs/runbooks/agent-apps.md", "anchor": "remote-admin-through-jetkvm" }
+    }
+  ],
+  "commands": [
+    {
+      "id": "doctor-offline",
+      "title": "Check a trusted clone offline",
+      "category": "access",
+      "layer": "local workstation",
+      "safety": "read-only",
+      "command": "./scripts/rudtal doctor --offline",
+      "effect": "Checks the repository, platform, local tools, and protected state without account checks.",
+      "success": "The clone is identified as a Git worktree and local prerequisite results are printed.",
+      "recovery": "Fix the reported local prerequisite and rerun the same check.",
+      "repeatable": true,
+      "source": { "path": "docs/runbooks/portable-administration.md", "anchor": "first-use-from-a-fresh-clone" }
+    },
+    {
+      "id": "tools",
+      "title": "Install or verify pinned tools",
+      "category": "access",
+      "layer": "local workstation",
+      "safety": "local-change",
+      "command": "./scripts/rudtal tools",
+      "effect": "Downloads and verifies repository-local client binaries when they are absent.",
+      "success": "Pinned executables are present beneath .tools/bin with protected local modes.",
+      "recovery": "Use the reviewed tool replacement path only after correcting the manifest or prerequisite.",
+      "repeatable": true,
+      "source": { "path": "docs/runbooks/portable-administration.md", "anchor": "first-use-from-a-fresh-clone" }
+    },
+    {
+      "id": "doctor",
+      "title": "Check workstation and account prerequisites",
+      "category": "access",
+      "layer": "local workstation",
+      "safety": "read-only",
+      "command": "./scripts/rudtal doctor",
+      "effect": "Checks local tools, protected modes, and non-secret Git, Tailscale, and 1Password CLI status.",
+      "success": "The output distinguishes installed tools from authenticated external CLIs without printing credentials.",
+      "recovery": "Install or authenticate the named prerequisite through its normal operator workflow.",
+      "repeatable": true,
+      "source": { "path": "docs/runbooks/portable-administration.md", "anchor": "first-use-from-a-fresh-clone" }
+    },
+    {
+      "id": "routine-access",
+      "title": "Create routine Kubernetes access",
+      "category": "access",
+      "layer": "Tailscale / Kubernetes",
+      "safety": "local-change",
+      "command": "./scripts/rudtal routine-access --hostname rudtal-k8s-api-canary",
+      "effect": "Creates an ignored routine kubeconfig through the approved Tailscale API proxy and performs read-only RBAC probes.",
+      "success": "Kubernetes /readyz passes, node access is allowed, and Secret access is denied.",
+      "recovery": "Remove workflow-owned state with the reviewed cleaner after checking the dry-run list.",
+      "repeatable": true,
+      "source": { "path": "docs/runbooks/portable-administration.md", "anchor": "routine-kubernetes-access" }
+    },
+    {
+      "id": "status",
+      "title": "Inspect current non-secret health",
+      "category": "health",
+      "layer": "Talos / Kubernetes / Flux",
+      "safety": "read-only",
+      "command": "./scripts/rudtal status",
+      "effect": "Reads explicit workflow-owned configs and prints non-secret node, Cilium, Flux, and Tailscale summaries.",
+      "success": "The command reports the observed status available through the configured routine and recovery paths.",
+      "recovery": "If the explicit routine config is absent, follow routine-access rather than using a home-directory default.",
+      "repeatable": true,
+      "source": { "path": "docs/runbooks/portable-administration.md", "anchor": "status-cleanup-and-failure-recovery" }
+    },
+    {
+      "id": "scoped-talos-check",
+      "title": "Inspect a scoped Talos client",
+      "category": "Talos",
+      "layer": "Talos API",
+      "safety": "read-only",
+      "command": "./scripts/rudtal scoped-talos check --config state/scoped/talosconfig-reader",
+      "effect": "Displays non-secret client metadata without contacting the cluster.",
+      "success": "The expected role, endpoint, certificate lifetime, and local protection can be checked.",
+      "recovery": "Issue or retrieve a replacement scoped client if metadata is expired or outside the intended scope.",
+      "repeatable": true,
+      "source": { "path": "docs/runbooks/talosctl-authentication.md", "anchor": "inspect-the-credential-without-contacting-the-cluster" }
+    },
+    {
+      "id": "talos-version",
+      "title": "Verify Talos reader reachability",
+      "category": "Talos",
+      "layer": "Talos API",
+      "safety": "read-only",
+      "command": "./.tools/bin/talosctl --talosconfig state/scoped/talosconfig-reader --nodes <node> version",
+      "effect": "Uses mutual TLS to request reader-safe Talos version metadata from a named node.",
+      "success": "The server answers with the expected Talos version and the request does not change node state.",
+      "recovery": "Check the explicit config, target node, TCP 50000 path, and smallest required role.",
+      "repeatable": true,
+      "source": { "path": "docs/runbooks/talosctl-authentication.md", "anchor": "verify-live-authentication-safely" }
+    },
+    {
+      "id": "clean-preview",
+      "title": "Preview workflow cleanup",
+      "category": "cleanup",
+      "layer": "local workstation",
+      "safety": "read-only",
+      "command": "./scripts/rudtal clean --dry-run",
+      "effect": "Lists only workflow-owned routine, recovery, scoped, and tool-cache paths that cleanup would remove.",
+      "success": "The preview names the contained targets and leaves all local state unchanged.",
+      "recovery": "Review the list; do not run deletion until every target is understood.",
+      "repeatable": true,
+      "source": { "path": "docs/runbooks/portable-administration.md", "anchor": "status-cleanup-and-failure-recovery" }
+    },
+    {
+      "id": "clean",
+      "title": "Remove workflow-owned local state",
+      "category": "cleanup",
+      "layer": "local workstation",
+      "safety": "local-change",
+      "command": "./scripts/rudtal clean",
+      "effect": "Deletes only the workflow-owned local state and download cache after containment checks.",
+      "success": "The named workflow paths are removed while repository-local binaries remain intact.",
+      "recovery": "Recreate routine or recovery state through the corresponding reviewed workflow; do not restore a stale credential.",
+      "repeatable": true,
+      "source": { "path": "docs/runbooks/portable-administration.md", "anchor": "status-cleanup-and-failure-recovery" }
+    },
+    {
+      "id": "render-validate",
+      "title": "Render and strictly validate a reviewed config",
+      "category": "Talos",
+      "layer": "local workstation",
+      "safety": "local-change",
+      "effect": "Produces protected local render output and validates it with the pinned Talos client.",
+      "success": "The strict validator accepts the reviewed generated machine configuration.",
+      "recovery": "Remove temporary generated output and correct the reviewed inputs before rendering again.",
+      "repeatable": true,
+      "source": { "path": "scripts/render.sh" }
+    },
+    {
+      "id": "bootstrap-etcd",
+      "title": "Bootstrap a fresh etcd generation",
+      "category": "break glass",
+      "layer": "Talos / etcd",
+      "safety": "break-glass",
+      "effect": "Creates the initial etcd identity for a deliberately fresh cluster generation.",
+      "success": "The one-time bootstrap returns successfully and subsequent health checks show the control plane.",
+      "recovery": "Never rerun bootstrap on an initialized generation; use the reviewed rebuild procedure for a deliberate new generation.",
+      "repeatable": false,
+      "source": { "path": "SESSION_PLAN.md", "anchor": "s03-bootstrap-and-verify-the-single-node-cluster" }
+    },
+    {
+      "id": "recover-admin",
+      "title": "Recover administrator access",
+      "category": "break glass",
+      "layer": "SOPS / Talos",
+      "safety": "break-glass",
+      "effect": "Uses the external age identity to derive protected recovery credentials without printing them.",
+      "success": "Recovery renders and validates under ignored protected state.",
+      "recovery": "Stop on any identity mismatch or unexpected path; follow the 1Password recovery guide rather than bypassing checks.",
+      "repeatable": false,
+      "source": { "path": "docs/runbooks/portable-administration.md", "anchor": "break-glass-recovery" }
+    },
+    {
+      "id": "apply-config",
+      "title": "Apply an initial Talos machine config",
+      "category": "break glass",
+      "layer": "Talos / boot",
+      "safety": "destructive",
+      "effect": "Installs reviewed machine configuration onto a specifically matched maintenance-mode node.",
+      "success": "The intended node reboots from the approved disk and authenticated Talos checks pass.",
+      "recovery": "Stop before retrying; re-match endpoint, wired MAC, and install disk against the inventory and use the installation runbook.",
+      "repeatable": false,
+      "source": { "path": "docs/runbooks/talosctl-authentication.md", "anchor": "what-insecure-means" }
+    },
+    {
+      "id": "rebuild",
+      "title": "Reset and rebuild a cluster generation",
+      "category": "break glass",
+      "layer": "Talos / etcd",
+      "safety": "destructive",
+      "effect": "Erases the approved disposable cluster state and rebuilds from reviewed repository inputs.",
+      "success": "The fresh generation is installed, bootstrapped once, and verified through its documented recovery checks.",
+      "recovery": "Do not improvise a second bootstrap; stop and follow the deliberate S09 or S07B recovery sequence.",
+      "repeatable": false,
+      "source": { "path": "SESSION_PLAN.md", "anchor": "s09-teardown-and-rebuild-proof" }
+    }
+  ],
+  "gaps": [
+    {
+      "id": "observability",
+      "title": "Observability and Metrics API",
+      "summary": "There is no declared metrics/observability layer for routine resource measurements.",
+      "source": { "path": "STATUS.md", "anchor": "current-checkpoint" }
+    },
+    {
+      "id": "service-exposure",
+      "title": "General service exposure and DNS/TLS",
+      "summary": "The Kubernetes API and both agent apps have private Tailscale endpoints. A general LAN exposure and DNS/TLS policy is not defined.",
+      "source": { "path": "docs/runbooks/agent-apps.md" }
+    },
+    {
+      "id": "persistent-storage",
+      "title": "Off-node backup and restore",
+      "summary": "Both apps use retained directories on their workers. No encrypted off-node backup or restore test is recorded.",
+      "source": { "path": "docs/runbooks/agent-apps.md", "anchor": "rollback-and-deferred-backup" }
+    },
+    {
+      "id": "remote-talos",
+      "title": "Independent remote Talos access",
+      "summary": "The routine Kubernetes proxy does not route TCP 50000. Use the LAN or the documented temporary JetKVM relay for approved Talos work.",
+      "source": { "path": "docs/runbooks/agent-apps.md", "anchor": "remote-admin-through-jetkvm" }
+    },
+    {
+      "id": "singleton-control-plane",
+      "title": "Singleton control-plane availability",
+      "summary": "One control plane and one etcd member remain a deliberate availability risk until the deferred HA experiment.",
+      "source": { "path": "docs/plans/ha-control-plane-experiment.md" }
+    },
+    {
+      "id": "s10b",
+      "title": "S10B clean-machine recovery drill",
+      "summary": "The supervised routine and local 1Password recovery containers are prepared. Neither authenticated half has been executed.",
+      "source": { "path": "docs/runbooks/portable-administration.md", "anchor": "exact-supervised-s10b-checklist" }
+    },
+    {
+      "id": "s09",
+      "title": "S09 rebuild proof",
+      "summary": "The deliberate teardown and rebuild proof remains a planned exercise, not a completed claim.",
+      "source": { "path": "SESSION_PLAN.md", "anchor": "s09-teardown-and-rebuild-proof" }
+    }
+  ],
+  "references": [
+    { "id": "readme", "title": "Operator entry point", "path": "README.md" },
+    { "id": "status", "title": "Changing handoff", "path": "STATUS.md" },
+    { "id": "inventory", "title": "Physical and network inventory", "path": "INVENTORY.md" },
+    { "id": "versions", "title": "Cluster version pins", "path": "versions.env" },
+    { "id": "tools-manifest", "title": "Portable tool manifest", "path": "tools/manifest.tsv" },
+    { "id": "portable-runbook", "title": "Portable administration runbook", "path": "docs/runbooks/portable-administration.md" },
+    { "id": "talos-runbook", "title": "Talos authentication runbook", "path": "docs/runbooks/talosctl-authentication.md" },
+    { "id": "tailscale-runbook", "title": "Tailscale operations runbook", "path": "S08_TAILSCALE_RUNBOOK.md" },
+    { "id": "agent-apps-runbook", "title": "Private agent apps runbook", "path": "docs/runbooks/agent-apps.md" },
+    { "id": "cilium-values", "title": "Cilium declaration", "path": "infrastructure/controllers/cilium/values.yaml" },
+    { "id": "tailscale-release", "title": "Tailscale HelmRelease", "path": "infrastructure/controllers/tailscale/helm-release.yaml" },
+    { "id": "proxy-group", "title": "Tailscale ProxyGroup", "path": "infrastructure/configs/tailscale/proxy-group.yaml" },
+    { "id": "session-plan", "title": "Session plan and recovery sequence", "path": "SESSION_PLAN.md" }
+  ]
+}

@@ -16,6 +16,41 @@ This is the standard installer. Disable Secure Boot for the first build. Enablin
 Secure Boot later requires the corresponding Secure Boot image and is best treated
 as a separate learning exercise.
 
+## AC power recovery
+
+UEFI controls startup after AC returns, before Talos or Kubernetes can run.
+Use JetKVM or a local console. Test the workers one at a time, then the sole
+control plane. The Kubernetes API is unavailable while that node is off.
+No supported Linux interface for this setting was found. Do not use a
+privileged Pod to write raw UEFI variables.
+
+| Node | UEFI menu | Source |
+|---|---|---|
+| `rudtal-cp-1` (G3 N100) | **Chipset → PCH-IO Configuration → Wake on Power (Automatic On) → S0 State** | [G3 manual](https://www.manualslib.com/guide/3761071/gmktec-nucbox-g3-manual.html#how-to-turn-on-auto-power-on) |
+| Workers (G3 Plus N150) | **Advanced → Wake on Power → S0 State** | [G3 Plus owner report](https://github.com/anderizquierdo/gmktec-g3plus-bios-mod#flashing); verify the menu on each unit |
+
+1. In a maintenance window, restart the node. Tap `Esc` during startup to
+   enter UEFI. If necessary, try `F7` and select **Enter Setup**.
+2. Record the old value and firmware version. Change only this setting.
+   `S0` starts the node when AC returns; `S5` leaves it off. If the menu is
+   absent, stop. Do not flash firmware for this test.
+3. Boot Talos from NVMe. Use the pinned `talosctl` and an `os:operator`
+   client from the [authentication runbook](docs/runbooks/talosctl-authentication.md).
+   Set `--endpoints` and `--nodes` to the target [LAN address](INVENTORY.md).
+   Run `shutdown` without `--force` so Talos can drain the node.
+4. Confirm power-off at the console. Disconnect that node's AC adapter for
+   30 seconds, reconnect it, and observe whether it starts by itself.
+   Do not cut power to a running node. If it stays off, start it with the
+   power button and recheck the setting. To undo the change, restore the
+   old UEFI value.
+5. Run `KUBECONFIG=state/kubeconfig kubectl get nodes`. Wait for `Ready`
+   before testing another node. Do not bootstrap etcd again.
+
+Test Wake-on-LAN separately: leave Ethernet connected and keep a sender
+on the LAN. After AC returns, send a wake packet only to a node that stayed
+off. Automatic startup alone does not prove Wake-on-LAN. Start the control
+plane first if you must recover all three nodes manually.
+
 ## JetKVM storage mount
 
 1. Keep JetKVM powered independently from the target NUC if possible, so it remains

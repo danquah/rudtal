@@ -1,0 +1,88 @@
+name: rudtal-s10b
+
+x-admin: &admin
+  user: "1000:1000"
+  read_only: true
+  cap_drop:
+    - ALL
+  security_opt:
+    - no-new-privileges:true
+  stdin_open: true
+  tty: true
+  working_dir: /work
+  # These tmpfs mounts hide image home contents; clone, tools, and identities
+  # disappear on removal. /work needs exec for cloned scripts and pinned tools.
+  tmpfs:
+    - /work:rw,exec,nosuid,nodev,size=4g,uid=1000,gid=1000,mode=0700
+    - /home/admin:rw,nosuid,nodev,size=256m,uid=1000,gid=1000,mode=0700
+    - /tmp:rw,nosuid,nodev,size=256m,mode=1777
+  logging:
+    driver: none
+
+services:
+  tailscale:
+    profiles: [routine]
+    image: tailscale/tailscale:v1.102.3@sha256:8c42c4574ab066384fcb72f69e086a2ff1dd3652eb6f56856cee34bcf0d2f680
+    # Bypass containerboot: only the operator may log this temporary node in.
+    entrypoint: ["/usr/local/bin/tailscaled"]
+    command:
+      - "--state=mem:"
+      - --socket=/var/run/tailscale/tailscaled.sock
+      - --tun=tailscale0
+      - --statedir=/tmp/tailscale
+    user: "0:0"
+    read_only: true
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_ADMIN
+      - NET_RAW
+    security_opt:
+      - no-new-privileges:true
+    devices:
+      - /dev/net/tun:/dev/net/tun
+    volumes:
+      - tailscale-socket:/var/run/tailscale
+    tmpfs:
+      - /tmp:rw,nosuid,nodev,mode=1777
+    logging:
+      driver: none
+
+  routine:
+    <<: *admin
+    profiles: [routine]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: routine
+    depends_on:
+      tailscale:
+        condition: service_started
+    network_mode: service:tailscale
+    volumes:
+      # Namespace sharing supplies routes; the LocalAPI socket supplies identity
+      # to tailscale CLI/kubeconfig commands. Read-only is not an API ACL.
+      - type: volume
+        source: tailscale-socket
+        target: /var/run/tailscale
+        read_only: true
+      # Give the admin MagicDNS without changing the daemon's initial public DNS.
+      - type: bind
+        source: ./routine-resolv.conf
+        target: /etc/resolv.conf
+        read_only: true
+        bind:
+          create_host_path: false
+
+  recovery:
+    <<: *admin
+    profiles: [recovery]
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: recovery
+    # Ordinary bridge/LAN egress only: no sidecar dependency, socket, or tailnet.
+    network_mode: bridge
+
+volumes:
+  tailscale-socket:

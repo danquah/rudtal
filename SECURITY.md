@@ -62,11 +62,24 @@ to SOPS and is never printed by project scripts.
 
 Store only the dedicated Rudtal age identity in the 1Password item. Generated
 machine configs, `talosconfig` and `kubeconfig` remain derived, short-lived local
-artifacts. A file-based recovery is permitted when necessary using `op read
---out-file` with mode 0600, but the guide must state whether that restored file is
-the trusted machine's durable identity or a temporary file that should be removed.
+artifacts. In S10B, use `op read --out-file` with mode 0600 only if the
+command integration fails. Use a temporary file under `/work/rudtal/state`
+and remove it immediately. Do not use a host age identity for the drill.
 
 Never enable shell tracing around `op read`, place the private identity in a
 command-line argument, command substitution or tracked environment file, or use a
 pipeline that displays it. Test recovery with decryption output directed to
 `/dev/null` and compare only the derived public recipient.
+
+## Split-container S10B trust boundary
+
+The [S10B checklist](docs/runbooks/portable-administration.md#exact-supervised-s10b-checklist)
+separates remote routine Tailscale/Kubernetes access from local LAN recovery.
+Do not put 1Password, age, or administrator credentials on Hetzner.
+Neither container inherits host credentials or host source mounts. Docker
+and root administrators remain trusted. Tmpfs can swap; do not take snapshots
+or log credentials or sessions.
+
+Authorize local headless 1Password sign-in explicitly. It can expose the
+account to processes under the container user. Sign out with `op signout`.
+Deleting local files does not end external sessions or revoke certificates.

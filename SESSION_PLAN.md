@@ -254,9 +254,9 @@ history.
 
 ## S10A: portable administration tooling
 
-Run this after S09. The detailed design lives in
-`docs/plans/portable-administration.md`; the break-glass credential flow lives
-in `ONEPASSWORD_RECOVERY.md`.
+Approved order: **S10A → S10B → S09 → S11**. See the
+[design](docs/plans/portable-administration.md) and
+[runbook](docs/runbooks/portable-administration.md).
 
 Goal: make a private-repository clone a safe, repeatable administration entry
 point on supported macOS and Linux machines without global tool installation.
@@ -280,30 +280,21 @@ review without contacting the cluster or external accounts.
 
 ## S10B: 1Password and clean-machine recovery drill
 
-Goal: prove the S10A workflow from a second trusted machine or clean OS account.
+Goal: prove portable routine access and 1Password recovery in two fresh
+containers without inherited host tools or credentials.
 
-Work:
+Follow the [supervised S10B checklist](docs/runbooks/portable-administration.md#exact-supervised-s10b-checklist).
+Use the same approved `main` revision in both containers. Hetzner is for routine
+Tailscale/Kubernetes RBAC only. Use a separate trusted LAN host for scoped
+Talos and 1Password/SOPS recovery. Do not apply, reset, or bootstrap.
 
-1. Clone with separately configured Git authentication and install the pinned
-   repository-local tools.
-2. Prove routine Kubernetes access through Tailscale with one allowed and one
-   denied RBAC action; prove scoped Talos reader access separately.
-3. Create the dedicated 1Password age-identity item through the UI and use
-   `SOPS_AGE_KEY_CMD` to decrypt-test without persistent plaintext.
-4. Recreate a Talos client configuration, retrieve a fresh kubeconfig and run
-   non-secret health checks. Do not apply a machine config.
-5. Exercise the protected-file fallback, rotation/loss documentation and safe
-   cleanup, then prove removed access fails.
-
-Stop condition: a clean trusted machine can use routine access without the age
-identity, can perform explicit break-glass recovery from Git plus 1Password, and
-can remove all local Rudtal credentials without relying on chat history.
+Stop condition: both halves pass their positive and negative checks, remove
+local credentials, and sign out. Environment preparation is not drill evidence.
 
 ## S11: repository curation and durable handoff
 
-Run this only after S10B, when the installation, rebuild, GitOps and recovery
-procedures have been exercised. Moving active handoff files earlier would create
-avoidable churn for agents and links while the project is still changing.
+Run this only after S10B and S09. Moving active handoff files before testing
+the recovery and rebuild procedures causes avoidable link changes.
 
 Goal: turn the construction workspace into a maintainable long-lived operations
 repository without changing the live cluster or Flux reconciliation paths.

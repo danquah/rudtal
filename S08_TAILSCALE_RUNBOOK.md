@@ -1,8 +1,8 @@
 # S08 Tailscale Operator and access controls
 
-Status: S08 baseline complete at observed `main@sha1:8ee5a834`. S08C G0 is a
-local, unpromoted, credential-free ProxyGroup candidate; the in-process auth
-proxy remains the live routine endpoint.
+S08C closed on 2026-11-01. `rudtal-k8s-api-canary`, the dedicated two-replica
+ProxyGroup, is the routine endpoint. Keep the in-process `tailscale-operator`
+proxy as the secondary endpoint through S10B.
 
 ## Scope and ownership
 
@@ -22,23 +22,16 @@ and direct LAN `state/kubeconfig` administration remain the recovery paths.
 ## Architecture
 
 ```text
-single-user tailnet device
-  └─ existing unrestricted tailnet connectivity
-       └─ HTTPS 443 to tag:rudtal-k8s-operator Operator Pod
-            └─ authenticated Kubernetes API proxy
-                 └─ impersonates group rudtal-k8s-routine-readers
-                      └─ ClusterRole read-only inventory and Flux status
+Authorized tailnet device
+  ├─ HTTPS → rudtal-k8s-api-canary (routine, two replicas)
+  └─ HTTPS → tailscale-operator (secondary, in-process)
+       Either proxy authenticates the caller and impersonates
+       rudtal-k8s-routine-readers. Kubernetes RBAC authorizes each request.
 ```
 
-The retained tailnet baseline can reach other tailnet devices. S08 adds no
-subnet route, exit node, JetKVM enrollment, or Kubernetes permission outside
-the impersonated reader group.
-
-The in-process proxy shares the Operator Pod and has no high-availability
-guarantee. It was selected after the dedicated ProxyGroup's certificate and
-Tailscale Service advertisement path deadlocked. It uses `auth` mode: Tailscale
-authenticates the caller, the proxy adds only the approved Kubernetes group, and
-Kubernetes RBAC decides resource verbs. `noauth` is intentionally not used.
+Both endpoints use `auth` mode; `noauth` is not used. The in-process proxy
+shares the Operator Pod. Neither path removes the single control plane or
+provides a route to the Talos machine API.
 
 ## Version and artifact decision
 
@@ -248,21 +241,18 @@ rather than satisfying that profile. These are recorded limitations for a
 later resource and security-hardening exercise; neither prevented the lab
 canary.
 
-Keep both endpoints for at least one day. After the observation interval,
-choose explicitly whether to retain the in-process proxy as a second endpoint
-or disable it through Helm values. Removing the canary remains a Git/Flux
-revert followed by removal of its additive tailnet policy after generated
-devices and Service state disappear.
+At closeout on 2026-11-01, each endpoint passed ten `/readyz` probes. Both
+allowed Nodes and denied Secrets. This is a point-in-time observation.
+Use the dedicated endpoint for S10B. Removing it requires a Git/Flux revert,
+then removal of the additive tailnet policy after its devices and Service
+state disappear.
 
 ## JetKVM review gate
 
-JetKVM is not an S08 workload or Kubernetes proxy. The user set its local
-password; observed app firmware is `0.5.8` and system firmware is `0.2.8`.
-It is not enrolled in Tailscale. Before any future JetKVM tailnet change,
-review its local authentication state, firmware upgrade recovery path, Tailscale
-tag/device identity, and whether its Tailscale path is limited to the console UI
-rather than a subnet route. Record only posture and recovery procedure, never
-passwords, device keys, or credential-bearing screenshots.
+JetKVM is not an S08 workload. The operator later enrolled it separately and
+used it for [temporary SSH forwarding](docs/runbooks/agent-apps.md#remote-admin-through-jetkvm).
+Before changing access, review local authentication, firmware recovery, and
+tailnet grants. Record only posture and recovery steps, not credentials.
 
 ## Danish exit node
 

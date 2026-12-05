@@ -2,9 +2,15 @@
 
 A rebuildable Talos Kubernetes learning lab for three GMKtec mini PCs.
 
-For OpenHands Agent Canvas and T3 Code, see the
-[agent apps runbook](docs/runbooks/agent-apps.md) for the private HTTPS URLs,
-first sign-in, storage, and rollback.
+## Operations
+
+- [Offline operations overview](docs/report/index.html): architecture, safe
+  commands, and known gaps. This is not live status.
+- [Private agent apps](docs/runbooks/agent-apps.md): access, administration,
+  rollback, and backup limits.
+
+After updating the report data, run `node scripts/generate-report.mjs`.
+CI checks the HTML with `node scripts/generate-report.mjs --check`.
 
 For a new Codex or Claude Code session, start with [STATUS.md](STATUS.md), then
 choose the next bounded task from [SESSION_PLAN.md](SESSION_PLAN.md). Shared agent

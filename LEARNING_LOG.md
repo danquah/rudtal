@@ -1210,16 +1210,65 @@ operator to reach TCP 443 on `tag:rudtal-agents`.
 
 ## Agent app session handoff
 
-Two private HTTPS entry points reach separate worker-local workloads. Git
-and Flux restore configuration, not app data. Losing the laptop connection
-does not stop the Pods; losing the worker can still lose its unbacked data.
+Two private HTTPS endpoints reach separate worker-local workloads. Git and
+Flux restore configuration, not app data. Losing the laptop connection does
+not stop the Pods. Losing a worker can lose its unbacked data.
 
-`kubectl get --raw=/readyz`, node and Pod status, and HTTPS checks all passed.
-No cluster state changed. Find the approved admin and rollback commands in
-the [agent apps runbook](docs/runbooks/agent-apps.md).
+`kubectl get --raw=/readyz`, node and Pod status, and HTTPS checks passed.
+No cluster state changed. See the
+[agent apps runbook](docs/runbooks/agent-apps.md) for admin and rollback steps.
 
-Optional exercise: run a disposable task and record whether its completion
-time precedes the laptop's reconnect time.
+Optional exercise: use the T3 Code disconnect test to compare task completion
+with the laptop's reconnect time.
+
+## AC recovery and exit-node checks
+
+UEFI controls startup on AC return. Wake-on-LAN is a separate NIC mechanism;
+`wakeOnLAN: [magic]` reports configuration, not a successful wake. Talos
+`shutdown` without `--force` drained nodes before API ports closed. The
+API ports alone do not show LED or firmware state. Use the console for that,
+and use Kubernetes `Ready` to verify recovery. Never bootstrap etcd to restore
+a powered-off control plane.
+
+The exit-only Connector needed a Pod Security exception for forwarding.
+The exception applied to its namespace only. The approved routes were
+IPv4 and IPv6 defaults, not LAN routes. On a client, select **None** to stop
+using the exit node.
+
+## Main branch consolidation
+
+Flux reads `main`; a local branch or worktree does not change cluster state.
+`git switch main` selects the work branch, and `git merge --ff-only origin/main`
+advances only when there is no divergence. Selected S10B assets, the offline
+report, and recovery notes moved to `main`; older app drafts did not.
+
+Use `docker compose config --quiet` to validate the drill definitions without
+starting containers. Use `node scripts/generate-report.mjs --check` to detect
+stale HTML. A valid Compose file does not prove authenticated recovery, and
+the offline report does not show live health. No cluster or firmware action
+ran during the cutover.
+
+Optional exercise: compare `git status --short --branch` with the Flux source
+branch in `clusters/rudtal/flux-system/gotk-sync.yaml`. Identify which is local.
+
+## T3 Code onboarding
+
+Tailscale grants network access. `kubectl exec` runs the T3 pairing command
+inside the Pod to grant browser access. Codex needs a separate provider
+login on the worker. Use **Sharing & access** to revoke a paired device.
+No credential was issued and no live state changed.
+
+Optional exercise: start a scratch thread and check that its working
+directory is on the worker, not on the laptop.
+
+## Publish the operations handoff
+
+Publishing `main` makes the offline report and S10B drill files available
+to other clones. It does not prove recovery or report live health.
+`git ls-remote origin refs/heads/main` reads the published revision. If a
+push is rejected because `main` moved, integrate the remote changes first.
+
+Optional exercise: open the report offline and find the S10B checklist.
 
 ## Entry template
 

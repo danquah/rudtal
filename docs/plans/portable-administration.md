@@ -1,7 +1,7 @@
 # Portable administration plan
 
-Status: S10A implementation complete; S10B is the supervised clean-machine
-drill. See the [portable administration runbook](../runbooks/portable-administration.md).
+Status: S10A complete. S10B uses two fresh containers and remains unexecuted.
+Follow the [supervised checklist](../runbooks/portable-administration.md#exact-supervised-s10b-checklist).
 
 ## Goal and trust boundaries
 

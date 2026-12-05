@@ -5,25 +5,51 @@ Update it at the end of every working session. Keep it factual and do not put
 credentials, private keys, tokens, rendered machine configurations or kubeconfigs
 here.
 
-## Next session: agent app handoff
+## T3 Code onboarding guide
 
-- Start from current `origin/main`. Flux watches GitHub `main`, not the
-  archived `experiment/portable-admin-s10a` checkout.
-- The [agent apps runbook](docs/runbooks/agent-apps.md) has the live URLs,
-  first-login steps, and rollback. Normal use needs Tailscale, not JetKVM.
-  For first-time credential retrieval or administration, use the JetKVM
-  tunnel; the routine Kubernetes API proxy remains read-only.
-- Read-only handoff check: Kubernetes `/readyz` returned `ok`; all three
-  nodes and the `apps` Kustomization were Ready at `main@52a03bc`. Both Pods
-  were `1/1` on their assigned workers with zero restarts. Both HTTPS URLs
-  returned `200`. Provider login and agent execution were not tested.
-- Next: onboard each app if needed, then run a harmless task and verify
-  that it completes while the laptop is disconnected. The workers each
-  hold one app's state on local NVMe. No failover or backup is configured.
-  Set up encrypted backups of both volumes to flab and test a restore
-  before relying on them. Do not run S09 while Rudtal holds the only copies.
-- No cluster, tailnet, or physical settings changed in this session. Boot
-  media were not checked; the last documented setup uses internal NVMe.
+- Documented [browser pairing, Codex sign-in and the first scratch turn](docs/runbooks/agent-apps.md#4-get-started-with-t3-code).
+- Next: open the private URL on Tailscale. If it asks for pairing, issue a
+  link in a trusted terminal. Then sign in and run the scratch turn.
+- No live checks, pairing, provider login, workload or hardware changes.
+  Browser disconnect behavior is not verified. Boot media were not checked.
+
+## Main branch consolidation
+
+- S10B container assets and runbook, the offline report, and missing operations
+  notes are consolidated on `main`. The deployed app and exit-node manifests
+  are unchanged. The old branch tips and worktree changes are archived locally.
+- Next: use the published `main` revision for both halves of the
+  [supervised S10B drill](docs/runbooks/portable-administration.md#exact-supervised-s10b-checklist).
+  Earlier credentialless checks did not complete the drill.
+- No live health check, account change, or hardware action ran. The last
+  recorded boot source is internal NVMe with installer media removed; current
+  physical state was not checked.
+
+## Agent app handoff
+
+- At `main@52a03bc`, Kubernetes `/readyz` returned `ok`. All three nodes
+  and the `apps` Kustomization were Ready. Both app Pods were `1/1` on
+  their assigned workers with zero restarts, and both HTTPS URLs returned
+  `200`. This was a read-only check, not a provider or disconnect test.
+- The routine Kubernetes proxy is read-only. Use the
+  [agent apps runbook](docs/runbooks/agent-apps.md) for admin access.
+  Back up both worker-local volumes to flab and test a restore before S09.
+
+## AC recovery and exit node observations
+
+- On 2026-11-24, Talos drained and shut down both workers, then the control
+  plane, without `--force`. All three Talos ports and Kubernetes `6443`
+  stopped responding. The operator's first wake test restored all three
+  nodes to `Ready`; it did not isolate AC return from wake packets.
+- An AC-only follow-up did not start any of the three nodes automatically.
+  All three later returned to `Ready`. Firmware values and Wake-on-LAN
+  after a controlled shutdown remain unverified. For the next test, check
+  worker-1 in UEFI and follow the [AC recovery procedure](INSTALL_MEDIA.md#ac-power-recovery).
+- Flux deployed the exit-only Connector at `cc3ef48`. A namespace-only Pod
+  Security exception at `6b7ead6` allowed its forwarding Pods. Its default
+  IPv4 and IPv6 routes were approved; it advertised no LAN routes. The
+  operator reported a successful phone test. Select **None** on the phone
+  to restore normal routing.
 
 ## Private app URLs active
 
@@ -54,8 +80,9 @@ here.
   browser onboarding screens loaded through loopback port forwards.
   The first Canvas install exceeded the old five-minute Flux health check;
   the HelmRelease later became Ready. The app health timeout is now 15 minutes.
-- At workload deployment, ingress, provider login, disconnect testing, and
-  backups were still pending. See the current handoff above.
+- Next: follow the [rollout guide](docs/runbooks/agent-apps.md) to onboard
+  through JetKVM, or verify tailnet allow/deny policy before enabling ingress.
+  No ingress, provider login, disconnect test or backup was configured.
 
 ## JetKVM admin transport
 
@@ -564,7 +591,6 @@ then storage plus backup before any workload whose data matters.
 
 ## Open items
 
-- Complete the S08C one-day observation and endpoint-retention decision.
 - Confirm LAN CIDR, gateway, DHCP pool, DNS, NTP and absence of public forwards;
   reconcile the stale access/recovery checklist in `INVENTORY.md`.
 - Run the supervised clean-machine and 1Password recovery drill in S10B.
@@ -573,7 +599,7 @@ then storage plus backup before any workload whose data matters.
 - Choose and implement the first post-plan platform increment: Metrics API and
   basic health/resource visibility.
 - Design service exposure and DNS/TLS before hosting ordinary applications.
-- Design storage, off-node backup and restore before retaining application data.
+- Back up both agent app volumes off-node and test a restore before S09.
 - Revisit the optional three-control-plane experiment only if API availability
   is worth the measured resource and operational cost.
 
@@ -591,10 +617,10 @@ then storage plus backup before any workload whose data matters.
 | `S06` | Complete | Bootstrapped Flux v2.9.5 on GitHub, added the declarative cluster/infrastructure/apps layout, proved reconciliation and drift correction, and pruned the disposable check |
 | `S07` | Complete | Rebuilt a fresh Cilium `1.20.1` cluster, proved Flux adoption, cross-node networking/policy paths, main handoff, and read-only credential rotation |
 | `S08` | Complete | Tailscale Operator auth proxy deployed through Flux, HTTPS tailnet access and narrow Kubernetes RBAC proven, failed ProxyGroup and orphaned generated state pruned |
-| `S08C` | Observing | Two-replica API ProxyGroup is Ready across both workers; RBAC and proxy/Operator lifecycle tests passed while the in-process endpoint remains enabled |
+| `S08C` | Complete | Dedicated two-replica ProxyGroup is routine; keep the in-process proxy as secondary through S10B |
 | `S09` | Not started | Full teardown and reproducible rebuild |
 | `S10A` | Complete | Pinned local tools, explicit routine/scoped/break-glass wrappers, docs, fixtures, and CI added without live access |
-| `S10B` | Not started | Tailscale/RBAC and 1Password recovery drill from a clean trusted machine |
+| `S10B` | Prepared; drill unexecuted | Split-container assets and supervised checklist on `main`; both authenticated halves remain |
 | `S11` | Not started | Curate durable documentation, archive project history and validate a clean clone |
 
 ## Local tooling
